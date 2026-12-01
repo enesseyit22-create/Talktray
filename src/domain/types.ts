@@ -11,6 +11,10 @@ export type Profile = {
   exportToCalendar: boolean;
   notificationsEnabled: boolean;
   reminderOffsets: number[];
+  /** Signup time. Free usage renews on this calendar day. */
+  createdAt?: string | null;
+  /** When the current premium spell began. Pro usage renews on this calendar day. */
+  premiumStartedAt?: string | null;
 };
 
 export type InboxItem = ParsedItem & {

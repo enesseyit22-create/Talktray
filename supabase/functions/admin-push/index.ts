@@ -32,6 +32,8 @@ type RevenueCatEvent = {
   type?: string;
   app_user_id?: string;
   product_id?: string;
+  purchased_at_ms?: number;
+  event_timestamp_ms?: number;
 };
 
 Deno.serve(async (req) => {
@@ -107,6 +109,7 @@ Deno.serve(async (req) => {
 
     const userId = event.app_user_id ?? '';
     if (!userId || userId.startsWith('$RCAnonymous')) return json({ ok: true, ignored: 'anonymous' });
+    await notePremiumAnchor(admin, userId, event);
     const word: PremiumWord = premiumWord('store', event.product_id);
     const who = await purchaserLabel(admin, userId);
     const sent = await deliver(
@@ -206,6 +209,23 @@ function publishableKey() {
   if (!raw) return '';
   const parsed = JSON.parse(raw) as Record<string, string>;
   return parsed.default ?? Object.values(parsed)[0] ?? '';
+}
+
+function eventInstant(event: RevenueCatEvent): string | null {
+  const ms = typeof event.purchased_at_ms === 'number' ? event.purchased_at_ms : event.event_timestamp_ms;
+  if (typeof ms !== 'number' || !Number.isFinite(ms)) return null;
+  return new Date(ms).toISOString();
+}
+
+/** Records the premium period anchor. A missing migration must not drop the admin push. */
+async function notePremiumAnchor(admin: SupabaseClient, userId: string, event: RevenueCatEvent): Promise<void> {
+  const reset = event.type === 'INITIAL_PURCHASE' || event.type === 'NON_RENEWING_PURCHASE';
+  const { error } = await admin.rpc('note_premium_anchor', {
+    p_user_id: userId,
+    p_started_at: eventInstant(event),
+    p_reset: reset,
+  });
+  if (error) console.warn('[admin-push] premium anchor', error.code ?? '', (error.message ?? '').slice(0, 160));
 }
 
 function isSignup(value: unknown): value is SignupBody & { userId: string } {

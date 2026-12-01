@@ -54,6 +54,8 @@ export type OfferLoad = {
   offers: StoreOffer[];
   isPro: boolean;
   reason: OfferLoadReason;
+  /** Active store entitlement, when the store could be read. */
+  premium?: { plan: PlanId | null; startedAt: string | null } | null;
 };
 
 export type PurchaseReason =

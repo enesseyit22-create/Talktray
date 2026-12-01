@@ -45,6 +45,7 @@ describe('locales', () => {
       expect(dictionaries[locale].paywall.subtitle, locale).toContain('{limit}');
       expect(dictionaries[locale].paywall.subtitle, locale).not.toMatch(/25/);
       expect(dictionaries[locale].paywall.subtitleOpen.length, locale).toBeGreaterThan(0);
+      expect(dictionaries[locale].usage.resets, locale).toContain('{date}');
     }
   });
 
