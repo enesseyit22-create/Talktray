@@ -13,7 +13,7 @@ describe('speech recording', () => {
     expect(options.android.outputFormat).not.toBe('3gp');
     const before = speechBytesPerMinute(HIGH_QUALITY_BIT_RATE);
     const after = speechBytesPerMinute(SPEECH_BIT_RATE);
-    expect(after).toBe(240_000);
-    expect(before / after).toBe(4);
+    expect(after).toBe(480_000);
+    expect(before / after).toBe(2);
   });
 });

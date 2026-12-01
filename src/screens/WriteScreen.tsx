@@ -26,7 +26,7 @@ const SPEECH = {
   ...speechRecordingCore(),
   ios: {
     outputFormat: IOSOutputFormat.MPEG4AAC,
-    audioQuality: AudioQuality.LOW,
+    audioQuality: AudioQuality.MEDIUM,
     sampleRate: SPEECH_SAMPLE_RATE,
     linearPCMBitDepth: 16,
     linearPCMIsBigEndian: false,

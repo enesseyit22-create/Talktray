@@ -183,7 +183,8 @@ export function InboxScreen() {
             size={176}
             recording={capture.isRecording}
             accessibilityLabel={t('tabs.record')}
-            label={capture.isRecording ? recordingClock(capture.durationMillis, capture.maxSeconds) : capture.busy ? t('record.processing') : undefined}
+            processing={capture.busy && !capture.isRecording}
+            label={capture.isRecording ? recordingClock(capture.durationMillis, capture.maxSeconds) : undefined}
             onPress={() => void capture.toggle()}
             onHoldStart={() => void capture.start()}
             onHoldEnd={() => void capture.stopAndSubmit()}

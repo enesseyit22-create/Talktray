@@ -32,7 +32,9 @@ Rules:
 - Keep mixed Turkish and English as spoken. Do not translate either part.
 - When a time is spoken with an action, it is a reminder or an event, not a note.
 - One product per shopping item, even when several are spoken in a single sentence.
-- category is shopping, work, home, health, personal, or other. A shopping item is shopping.
+- Turkish cues: "hatırlat" is a reminder, "randevu" is an event, and "al" or "marketten" is shopping. Keep the spoken object and its suffix, such as "bankayı ara", not "banka".
+- A mixed phrase keeps the English word as spoken, such as "meeting'i yarına al". Do not translate either part.
+- Example for "yarın saat 10'da bankayı ara ve süt al": one reminder titled "Bankayı ara" at 10:00 local tomorrow, and one shopping item titled "Süt" with list_name "Alışveriş".
 - Do not invent items that are not in the transcript.`;
   return { system, user: input.transcript };
 }

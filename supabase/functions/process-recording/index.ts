@@ -19,6 +19,7 @@ import {
   zonedTimeToUtc,
   type FreeLimitDecision,
 } from '../_shared/parse/index.ts';
+import { whisperLanguage, whisperPrompt } from '../_shared/parse/stt.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -64,25 +65,40 @@ Deno.serve(async (req) => {
       return json({ error: 'RECORDING_NOT_FOUND' }, 404);
     }
 
-    await sweepStuck(admin, userId, recordingId).catch(() => undefined);
-
-    const { data: profile } = await admin.from('profiles').select('timezone, locale').eq('id', userId).maybeSingle();
-    const blocked = await admin.from('profiles').select('blocked_at').eq('id', userId).maybeSingle();
+    // These do not depend on each other. Audio download overlaps the RevenueCat check,
+    // which is the slow one, so transcription can start as soon as the credit is reserved.
+    const audioPromise = loadAudio(
+      admin,
+      recording.storage_path,
+      Boolean(body.useStoredTranscript && recording.transcript),
+    );
+    const profilePromise = admin.from('profiles').select('timezone, locale').eq('id', userId).maybeSingle();
+    const blockedPromise = admin.from('profiles').select('blocked_at').eq('id', userId).maybeSingle();
+    const proPromise = subscriberIsPro(admin, userId);
+    const limitsPromise = readFreeLimits(admin);
+    const sweepPromise = sweepStuck(admin, userId, recordingId).catch(() => undefined);
+    const blocked = await blockedPromise;
     if (!blocked.error && blocked.data?.blocked_at) return json({ error: 'BLOCKED' }, 403);
+    const [profileResult, isPro, limits] = await Promise.all([
+      profilePromise,
+      proPromise,
+      limitsPromise,
+      sweepPromise,
+      audioPromise,
+    ]);
+    const profile = profileResult.data;
     const timeZone = safeTimeZone(profile?.timezone || body.timezone || 'UTC');
     const locale = resolveLocale(profile?.locale, body.locale);
     // The phone's clock is used only to read "tomorrow at 9" and the like.
     // Limits always use the server clock, so a changed date cannot open a new month.
     const now = body.now ? new Date(body.now) : new Date();
     const serverNow = new Date();
-    const isPro = await subscriberIsPro(admin, userId);
 
     // A little slack over the app's own auto-stop for timer drift.
     if (isPro && Number(recording.duration_ms ?? 0) > (PRO_MAX_SECONDS_PER_RECORDING + 15) * 1000) {
       return await refuse(admin, recordingId, recording.storage_path ?? null, 'seconds');
     }
     if (!isPro) {
-      const limits = await readFreeLimits(admin);
       const reason = await freeLimitReason(admin, userId, Number(recording.duration_ms ?? 0), serverNow, timeZone, limits);
       if (reason) return await refuse(admin, recordingId, recording.storage_path ?? null, reason);
     }
@@ -121,9 +137,9 @@ Deno.serve(async (req) => {
         if (!recording.storage_path) throw new Error('AUDIO_NOT_FOUND');
         const sttKey = Deno.env.get('GROQ_API_KEY') || Deno.env.get('OPENAI_API_KEY');
         if (!sttKey) throw new Error('MISSING_PROVIDER_KEY');
-        const audio = await admin.storage.from('recordings').download(recording.storage_path);
-        if (audio.error || !audio.data) throw new Error('AUDIO_NOT_FOUND');
-        const spoken = await transcribe(new Uint8Array(await audio.data.arrayBuffer()));
+        const audio = await audioPromise;
+        if (!audio || audio.error || !audio.data) throw new Error('AUDIO_NOT_FOUND');
+        const spoken = await transcribe(new Uint8Array(await audio.data.arrayBuffer()), locale);
         transcript = spoken.text;
         language = spoken.language ?? language;
       }
@@ -480,15 +496,25 @@ async function readGiftUntil(admin: ReturnType<typeof createClient>, userId: str
  * Pro. The 300-a-month fair-use cap still applies in that case.
  */
 async function subscriberIsPro(admin: ReturnType<typeof createClient>, userId: string): Promise<boolean> {
-  if (overrideActive(await readGiftUntil(admin, userId))) return true;
   const secret = Deno.env.get('REVENUECAT_SECRET_API_KEY');
   const entitlement = Deno.env.get('REVENUECAT_ENTITLEMENT_ID') ?? 'pro';
-  if (!secret) return false;
+  const [gift, fromStore] = await Promise.all([
+    readGiftUntil(admin, userId),
+    secret ? revenueCatIsPro(userId, secret, entitlement) : Promise.resolve(false),
+  ]);
+  if (overrideActive(gift)) return true;
+  return fromStore;
+}
+
+/** Two short tries. A server-side call that is still open after 2s is not coming back. */
+const REVENUECAT_TIMEOUT_MS = 2_000;
+
+async function revenueCatIsPro(userId: string, secret: string, entitlement: string): Promise<boolean> {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const response = await fetch(`https://api.revenuecat.com/v1/subscribers/${encodeURIComponent(userId)}`, {
         headers: { Authorization: `Bearer ${secret}` },
-        signal: AbortSignal.timeout(4000),
+        signal: AbortSignal.timeout(REVENUECAT_TIMEOUT_MS),
       });
       if (response.status === 404) return false;
       if (!response.ok) continue;
@@ -505,10 +531,48 @@ async function subscriberIsPro(admin: ReturnType<typeof createClient>, userId: s
   return true;
 }
 
+async function loadAudio(
+  admin: ReturnType<typeof createClient>,
+  storagePath: string | null,
+  skip: boolean,
+): Promise<{ data: Blob | null; error: { message?: string } | null } | null> {
+  if (skip || !storagePath) return null;
+  try {
+    return await admin.storage.from('recordings').download(storagePath);
+  } catch {
+    return { data: null, error: { message: 'download' } };
+  }
+}
+
 const STT_ATTEMPTS = 2;
 const STT_TIMEOUT_MS = 28_000;
 
-async function transcribe(bytes: Uint8Array): Promise<{ text: string; language: string | null }> {
+/** gpt-oss defaults to medium reasoning, which is slow for a short JSON split. Low is enough and cheaper. */
+function reasoningExtras(model: string): { reasoning_effort?: 'low' } {
+  return /gpt-oss/i.test(model) ? { reasoning_effort: 'low' } : {};
+}
+
+function modelText(payload: { choices?: Array<{ message?: { content?: unknown; reasoning?: unknown } }> }): string {
+  const message = payload.choices?.[0]?.message;
+  const content = textOf(message?.content);
+  if (content) return content;
+  return textOf(message?.reasoning);
+}
+
+function textOf(value: unknown): string {
+  if (typeof value === 'string') return value.trim();
+  if (!Array.isArray(value)) return '';
+  return value
+    .map((part) => {
+      if (typeof part === 'string') return part;
+      if (part && typeof part === 'object' && 'text' in part) return String((part as { text?: unknown }).text ?? '');
+      return '';
+    })
+    .join('')
+    .trim();
+}
+
+async function transcribe(bytes: Uint8Array, locale: string): Promise<{ text: string; language: string | null }> {
   const provider = (Deno.env.get('STT_PROVIDER') ?? 'groq').toLowerCase();
   const groq = Deno.env.get('GROQ_API_KEY');
   const openai = Deno.env.get('OPENAI_API_KEY');
@@ -518,10 +582,14 @@ async function transcribe(bytes: Uint8Array): Promise<{ text: string; language: 
   const endpoint = useOpenAI
     ? 'https://api.openai.com/v1/audio/transcriptions'
     : 'https://api.groq.com/openai/v1/audio/transcriptions';
-  // Turbo is the fast Groq Whisper. STT_MODEL still overrides it.
+  // Turbo is the fast, cheap Groq Whisper. Turkish WER is within half a point of
+  // whisper-large-v3 once the language is set, at about a third of the price.
+  // STT_MODEL still overrides it.
   const model = useOpenAI
     ? Deno.env.get('OPENAI_STT_MODEL') ?? 'whisper-1'
     : Deno.env.get('STT_MODEL') ?? 'whisper-large-v3-turbo';
+  const language = whisperLanguage(locale);
+  const prompt = whisperPrompt(locale);
   let lastStatus = 0;
   for (let attempt = 0; attempt < STT_ATTEMPTS; attempt += 1) {
     const form = new FormData();
@@ -529,8 +597,8 @@ async function transcribe(bytes: Uint8Array): Promise<{ text: string; language: 
     form.append('model', model);
     form.append('response_format', 'verbose_json');
     form.append('temperature', '0');
-    // Bias toward mixed Turkish and English without locking the language.
-    form.append('prompt', 'Türkçe ve English. Görev, hatırlatma, etkinlik, alışveriş, not.');
+    if (language) form.append('language', language);
+    if (prompt) form.append('prompt', prompt);
     try {
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -593,6 +661,7 @@ async function extractWithModel(transcript: string, now: Date, timeZone: string,
         model: chosen,
         temperature: 0,
         response_format: { type: 'json_object' },
+        ...reasoningExtras(chosen),
         messages: [
           { role: 'system', content: messages.system },
           { role: 'user', content: messages.user },
@@ -602,7 +671,7 @@ async function extractWithModel(transcript: string, now: Date, timeZone: string,
   const readItems = async (response: Response) => {
     if (!response.ok) return null;
     const payload = await response.json();
-    const content = payload.choices?.[0]?.message?.content ?? '{}';
+    const content = modelText(payload) || '{}';
     const parsed = JSON.parse(content.replace(/^```(?:json)?/i, '').replace(/```$/, ''));
     return normalizeExtraction(parsed, { now, timeZone, locale });
   };
@@ -645,6 +714,7 @@ async function summarizeWithModel(transcript: string, locale: string) {
       model,
       temperature: 0.2,
       response_format: { type: 'json_object' },
+      ...reasoningExtras(model),
       messages: [
         { role: 'system', content: messages.system },
         { role: 'user', content: messages.user },
@@ -653,6 +723,6 @@ async function summarizeWithModel(transcript: string, locale: string) {
   });
   if (!response.ok) throw new Error(`SUMMARY_${response.status}`);
   const payload = await response.json();
-  const content = payload.choices?.[0]?.message?.content ?? '{}';
+  const content = modelText(payload) || '{}';
   return normalizeSummary(JSON.parse(content.replace(/^```(?:json)?/i, '').replace(/```$/, '')));
 }

@@ -15,6 +15,11 @@ describe('retry', () => {
     expect(isRetryableProcessCode('')).toBe(true);
     expect(isRetryableProcessCode('STT_503')).toBe(true);
     expect(isRetryableProcessCode('LLM_429')).toBe(true);
+    expect(isRetryableProcessCode('STT_TIMEOUT')).toBe(true);
+    expect(isRetryableProcessCode('STT_EMPTY')).toBe(false);
+    expect(isRetryableProcessCode('STT_400')).toBe(false);
+    expect(isRetryableProcessCode('BLOCKED')).toBe(false);
+    expect(isRetryableProcessCode('UNKNOWN')).toBe(true);
     expect(isRetryableProcessCode('quota_exceeded')).toBe(false);
     expect(isRetryableProcessCode('RECORDING_NOT_FOUND')).toBe(false);
   });

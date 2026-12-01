@@ -38,7 +38,7 @@ npx expo start    # Expo Go or a dev client
 | Piece | Without keys | After setup |
 | --- | --- | --- |
 | Account | Demo user stored on the device | Supabase email, Apple, and Google |
-| Speech to text | Editable sample transcript | Edge Function calls Groq Whisper (`whisper-large-v3`) or OpenAI |
+| Speech to text | Editable sample transcript | Edge Function calls Groq Whisper (`whisper-large-v3-turbo`) or OpenAI |
 | Parsing | On-device rules for Turkish and English | Same Edge Function calls an LLM with a strict JSON schema, then normalizes dates |
 | Quota | Counted locally | `consume_recording_quota` in Postgres, service role only |
 | Purchases | Simulated Pro in demo | RevenueCat entitlement `pro` |
@@ -115,14 +115,17 @@ Expo Go and `npm run web` do not apply these updates. The Profile row says so.
    npx supabase secrets set \
      GROQ_API_KEY=YOUR_GROQ_KEY \
      STT_PROVIDER=groq \
-     STT_MODEL=whisper-large-v3 \
+     STT_MODEL=whisper-large-v3-turbo \
      LLM_PROVIDER=groq \
-     LLM_MODEL=openai/gpt-oss-120b \
+     LLM_MODEL=openai/gpt-oss-20b \
+     LLM_MODEL_FALLBACK=openai/gpt-oss-120b \
      REVENUECAT_SECRET_API_KEY=YOUR_REVENUECAT_SECRET \
      REVENUECAT_ENTITLEMENT_ID=pro
    ```
 
-   `llama-3.3-70b-versatile` is retired. The function uses `openai/gpt-oss-120b` and, if that call fails, `openai/gpt-oss-20b`.
+   `llama-3.3-70b-versatile` is retired. The function tries `openai/gpt-oss-20b` first (with `reasoning_effort: low`) and falls back to `openai/gpt-oss-120b` only when that call fails or returns no items. Leave `LLM_MODEL` unset, or set it to `openai/gpt-oss-20b`. Pinning `LLM_MODEL=openai/gpt-oss-120b` makes every take wait on the slower model.
+
+   Speech uses `whisper-large-v3-turbo`. The function sends the app language (`tr`, `en`, …) as Whisper’s `language` and a same-language vocabulary hint. `whisper-large-v3` is only about half a point better on Turkish and costs about three times as much, so it is not the default. A pinned `STT_MODEL` still wins.
 
    Optional OpenAI fallback: `OPENAI_API_KEY`, `OPENAI_STT_MODEL=whisper-1`, `OPENAI_LLM_MODEL=gpt-4o-mini`, and set `STT_PROVIDER=openai` or `LLM_PROVIDER=openai`.
 

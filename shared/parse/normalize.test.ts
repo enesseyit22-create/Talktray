@@ -93,6 +93,9 @@ describe('prompt and links', () => {
     expect(system).toContain('Never translate');
     expect(system).toContain('"type"');
     expect(system).toContain('reminder_offsets');
+    expect(system).toContain('hatırlat');
+    expect(system).toContain('Bankayı ara');
+    expect(system).not.toContain('category is');
   });
 
   it('asks other locales to phrase inbox text in the user language', () => {
