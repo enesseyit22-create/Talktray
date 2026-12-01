@@ -9,6 +9,7 @@ import Purchases, {
 import { freeTrialDays } from '@/lib/store-price';
 
 import { ENTITLEMENT_ID } from '../../shared/parse/quota';
+import { planFromStoreProduct } from '@/services/store-premium';
 import {
   offersFromPackages,
   offersHaveStorePrice,
@@ -112,17 +113,56 @@ export async function configurePurchases(userId?: string): Promise<boolean> {
   return true;
 }
 
+type PremiumEntitlement = {
+  productIdentifier?: string;
+  productPlanIdentifier?: string | null;
+  originalPurchaseDate?: string | null;
+};
+
+export type StorePremiumRead = {
+  plan: PlanId | null;
+  startedAt: string | null;
+};
+
+function premiumFromInfo(info: { entitlements: { active: Record<string, PremiumEntitlement | undefined> } }): StorePremiumRead & { isPro: boolean } {
+  const entry = info.entitlements.active[ENTITLEMENT_ID];
+  if (!entry) return { isPro: false, plan: null, startedAt: null };
+  return {
+    isPro: true,
+    plan: planFromStoreProduct(entry.productIdentifier, entry.productPlanIdentifier),
+    startedAt: typeof entry.originalPurchaseDate === 'string' ? entry.originalPurchaseDate : null,
+  };
+}
+
 async function readPro(): Promise<boolean> {
   const info = await Purchases.getCustomerInfo();
   return Boolean(info.entitlements.active[ENTITLEMENT_ID]);
 }
 
-async function safePro(): Promise<boolean> {
+async function readPremium(): Promise<StorePremiumRead & { isPro: boolean }> {
+  const info = await Purchases.getCustomerInfo();
+  return premiumFromInfo(info);
+}
+
+async function safePremium(): Promise<StorePremiumRead & { isPro: boolean }> {
   try {
-    return await readPro();
+    return await readPremium();
   } catch (error) {
     logProblem('customer', error);
-    return false;
+    return { isPro: false, plan: null, startedAt: null };
+  }
+}
+
+export async function readStorePremium(): Promise<StorePremiumRead | null> {
+  const ready = await configurePurchases();
+  if (!ready) return null;
+  try {
+    const premium = await readPremium();
+    if (!premium.isPro) return null;
+    return { plan: premium.plan, startedAt: premium.startedAt };
+  } catch (error) {
+    logProblem('customer', error);
+    return null;
   }
 }
 
@@ -155,28 +195,30 @@ async function currentPackages(): Promise<{ packages: PurchasesPackage[]; offeri
 
 export async function loadStoreOffers(): Promise<OfferLoad> {
   const ready = await configurePurchases();
-  if (!ready) return { available: false, offers: unpricedOffers(), isPro: false, reason: 'not_configured' };
+  if (!ready) return { available: false, offers: unpricedOffers(), isPro: false, premium: null, reason: 'not_configured' };
   const loaded = await currentPackages();
+  const premium = await safePremium();
+  const snapshot = premium.isPro ? { plan: premium.plan, startedAt: premium.startedAt } : null;
   if (loaded.failed && loaded.packages.length === 0) {
     const reason = classifyStoreError(billingErrorParts(loaded.failed).code, billingErrorParts(loaded.failed).readable);
     return {
       available: false,
       offers: fallbackOffers,
-      isPro: await safePro(),
+      isPro: premium.isPro,
+      premium: snapshot,
       reason: reason === 'network' ? 'network' : reason === 'not_configured' ? 'not_configured' : 'store',
     };
   }
   const offers = await withTrials(offersFromPackages(loaded.packages), loaded.packages);
-  const isPro = await safePro();
-  if (!loaded.offeringId) return { available: false, offers, isPro, reason: 'no_offering' };
+  if (!loaded.offeringId) return { available: false, offers, isPro: premium.isPro, premium: snapshot, reason: 'no_offering' };
   if (!offersHaveStorePrice(offers)) {
     console.warn('[purchases] no localized price', JSON.stringify(packageSummary(loaded.packages)));
-    return { available: false, offers, isPro, reason: 'plans_missing' };
+    return { available: false, offers, isPro: premium.isPro, premium: snapshot, reason: 'plans_missing' };
   }
   if (offers.some((offer) => !offer.price)) {
     console.warn('[purchases] partial prices', JSON.stringify(packageSummary(loaded.packages)));
   }
-  return { available: true, offers, isPro, reason: 'ok' };
+  return { available: true, offers, isPro: premium.isPro, premium: snapshot, reason: 'ok' };
 }
 
 export async function purchaseOffer(plan: PlanId): Promise<PurchaseResult> {

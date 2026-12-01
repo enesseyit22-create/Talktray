@@ -11,7 +11,7 @@ import { asLocale, deviceLocale, resolveLocalePreference, translate, useI18n, ty
 import { isSupabaseConfigured } from '@/lib/config';
 import { processErrorKey, RecordingKeptError } from '@/lib/errors';
 import { ACCESS_REFRESH_MS, subscribeAccessChanges } from '@/lib/access-sync';
-import { loadFreeLimits, readFreeLimits, zonedDayStart, zonedMonthStart, type FreeLimits } from '@/lib/free-limits';
+import { loadFreeLimits, readFreeLimits, zonedDayStart, type FreeLimits } from '@/lib/free-limits';
 import { timeZoneForRequest } from '@/lib/format';
 import { fetchAllPages } from '@/lib/fetch-all';
 import { completedRetentionDays, isMissingRpc, itemUpdatePayload, restoreFailedWrites, type GiftRead, type StoreRead } from '@/lib/sync-rules';
@@ -40,10 +40,13 @@ import {
   logOutPurchases,
   onProChange,
   purchaseOffer,
+  readStorePremium,
   readStorePro,
   restorePurchases,
 } from '@/services/purchases';
-import type { PurchaseResult, RestoreResult } from '@/services/billing-shared';
+import type { PlanId, PurchaseResult, RestoreResult } from '@/services/billing-shared';
+import { sendStorePremiumReport } from '@/services/store-premium-report';
+import { beginStorePremiumSession, resetStorePremiumReports } from '@/services/store-premium';
 import { syncWidgets } from '@/services/widget-sync';
 import { useTheme } from '@/theme/ThemeProvider';
 import {
@@ -59,6 +62,7 @@ import {
   asRepeat,
   nextOccurrence,
 } from '../../shared/parse';
+import { parseUsageInstant, usageAnchor, usagePeriodStart } from '../../shared/parse/period';
 
 type AppValue = {
   ready: boolean;
@@ -156,6 +160,49 @@ function phoneTimeZone() {
   return safeTimeZone(getCalendars()[0]?.timeZone ?? deviceTimeZone());
 }
 
+function accountAnchor(profile: Profile, isPro: boolean): Date | null {
+  return usageAnchor({
+    isPro,
+    signupAt: parseUsageInstant(profile.createdAt),
+    premiumStartedAt: parseUsageInstant(profile.premiumStartedAt),
+  });
+}
+
+/** Reports store Pro once per plan this session. Returns the purchase time when the server stored it. */
+async function reportObservedPremium(knownPlan: PlanId | null, knownStart: string | null, useNowIfMissing = false): Promise<string | null> {
+  let plan = knownPlan;
+  let startedAt = knownStart;
+  if (!plan || !startedAt) {
+    const snap = await readStorePremium().catch(() => null);
+    plan = plan ?? snap?.plan ?? null;
+    startedAt = startedAt ?? snap?.startedAt ?? null;
+  }
+  if (!plan) return null;
+  if (!startedAt && useNowIfMissing) startedAt = new Date().toISOString();
+  const stored = await sendStorePremiumReport(plan, startedAt);
+  return stored ? startedAt : null;
+}
+
+function rememberPremiumStart(
+  startedAt: string | null,
+  timeZone: string,
+  setProfileState: (updater: (current: Profile) => Profile) => void,
+  setUsageState: (updater: (current: Usage) => Usage) => void,
+) {
+  if (!startedAt) return;
+  let changed = false;
+  setProfileState((current) => {
+    if (current.premiumStartedAt) return current;
+    changed = true;
+    return { ...current, premiumStartedAt: startedAt };
+  });
+  if (!changed) return;
+  void countMonthCredits(timeZone, new Date(startedAt)).then((count) => {
+    if (count == null) return;
+    setUsageState((current) => ({ ...current, count }));
+  });
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const { setLocale } = useI18n();
   const { setMode } = useTheme();
@@ -246,6 +293,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         exportToCalendar: Boolean(profileRow?.export_to_calendar),
         notificationsEnabled: profileRow?.notifications_enabled !== false,
         reminderOffsets: readReminderOffsets(profileRow?.reminder_offsets),
+        createdAt: typeof profileRow?.created_at === 'string' ? profileRow.created_at : null,
+        premiumStartedAt: typeof profileRow?.premium_started_at === 'string' ? profileRow.premium_started_at : null,
       };
       const deviceZone = phoneTimeZone();
       if (profileRow?.timezone === 'UTC' && deviceZone !== 'UTC' && nextProfile.timezone === deviceZone) {
@@ -265,13 +314,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const until = nextGiftUntil(previousGift, grant);
       giftUntilRef.current = until;
       const limits = await loadFreeLimits().catch(() => null);
+      const isPro = storeIsPro || overrideIsActive(until);
+      const anchor = usageAnchor({
+        isPro,
+        signupAt: parseUsageInstant(nextProfile.createdAt),
+        premiumStartedAt: parseUsageInstant(nextProfile.premiumStartedAt),
+      });
+      const periodStart = usagePeriodStart(new Date(), nextProfile.timezone, anchor);
       const period = monthPeriod(new Date(), nextProfile.timezone);
       const count =
-        (await countMonthCredits(nextProfile.timezone)) ??
+        (await countMonthCredits(nextProfile.timezone, anchor)) ??
         (recordingRows ?? []).filter((row) => {
           if (row.status === 'failed') return false;
-          return monthPeriod(new Date(String(row.created_at)), nextProfile.timezone) === period;
+          return new Date(String(row.created_at)).getTime() >= periodStart.getTime();
         }).length;
+      beginStorePremiumSession(userId);
+      if (storeIsPro) {
+        await touchPresence(true);
+        const premium = store?.premium;
+        void reportObservedPremium(premium?.plan ?? null, premium?.startedAt ?? null).then((startedAt) => {
+          rememberPremiumStart(startedAt, nextProfile.timezone, setProfile, setUsage);
+        });
+      }
       flushSync(() => {
         setUser({ id: userId, email, provider: authProvider(sessionUser) });
         setItems(itemRows.map(mapItem));
@@ -282,8 +346,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setUsage({
           period,
           count,
-          limit: storeIsPro || overrideIsActive(until) ? recordingLimit(true) : freeMonthLimit(limits),
-          isPro: storeIsPro || overrideIsActive(until),
+          limit: isPro ? recordingLimit(true) : freeMonthLimit(limits),
+          isPro,
         });
         setAppMode('supabase');
       });
@@ -484,6 +548,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (mode !== 'supabase') return;
     return onProChange((isPro) => {
+      storePro.current = isPro;
       setEntitlement((current) => ({
         storeRead: isPro ? 'pro' : 'free',
         gift: current?.gift ?? 'unknown',
@@ -491,8 +556,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setUsage((current) =>
         current.isPro === isPro ? current : { ...current, isPro, limit: isPro ? recordingLimit(true) : current.limit },
       );
+      if (!isPro) return;
+      void reportObservedPremium(null, null).then((startedAt) => {
+        rememberPremiumStart(startedAt, profile.timezone, setProfile, setUsage);
+      });
     });
-  }, [mode]);
+  }, [mode, profile.timezone]);
 
   useEffect(() => {
     void ensureReminderChannel(profile.locale);
@@ -796,6 +865,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       signOut: async () => {
         if (mode === 'supabase') await supabase.auth.signOut();
         await logOutPurchases();
+        resetStorePremiumReports();
         storePro.current = false;
         giftUntilRef.current = null;
         giftUserRef.current = null;
@@ -875,7 +945,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const nextItems = items.filter((item) => item.recordingId !== id);
         setRecordings(nextRecordings);
         setItems(nextItems);
-        const counts = countCompleted(nextRecordings, profile.timezone);
+        const counts = countCompleted(nextRecordings, profile.timezone, accountAnchor(profile, usage.isPro));
         if (mode !== 'supabase') refreshUsage(counts.month, usage.isPro);
         if (mode === 'supabase' && user) {
           const { data } = await supabase.from('recordings').select('storage_path').eq('id', id).maybeSingle();
@@ -929,7 +999,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (!gate.allowed) return 'quota';
         } else if (!usage.isPro) {
           const limits = await loadFreeLimits().catch(() => null);
-          const counts = countCompleted(recordings, profile.timezone);
+          const counts = countCompleted(recordings, profile.timezone, accountAnchor(profile, false));
           const decision = decideFreeRecording({
             isPro: false,
             completedEver: counts.ever,
@@ -1284,7 +1354,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
         if (!usage.isPro) {
           const limits = await loadFreeLimits().catch(() => null);
-          const counts = countCompleted(recordings, profile.timezone);
+          const counts = countCompleted(recordings, profile.timezone, accountAnchor(profile, false));
           const decision = decideFreeRecording({
             isPro: false,
             completedEver: counts.ever,
@@ -1606,8 +1676,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           storePro.current = true;
           refreshUsage(usage.count, true);
           if (mode === 'supabase') {
-            void supabase.rpc('report_store_premium', { p_plan: plan }).then(({ error }) => {
-              if (error && error.code !== 'PGRST202') console.warn('[admin-push] store report', error.code ?? '');
+            void reportObservedPremium(plan, null, true).then((startedAt) => {
+              rememberPremiumStart(startedAt, profile.timezone, setProfile, setUsage);
             });
           }
         }
@@ -1618,6 +1688,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (result.isPro) {
           storePro.current = true;
           refreshUsage(usage.count, true);
+          if (mode === 'supabase') {
+            void reportObservedPremium(null, null).then((startedAt) => {
+              rememberPremiumStart(startedAt, profile.timezone, setProfile, setUsage);
+            });
+          }
         }
         return result;
       },
@@ -1658,8 +1733,8 @@ export function useApp() {
 }
 
 /** This month's used recordings from the credit ledger. Null when the ledger is not deployed yet. */
-async function countMonthCredits(timeZone: string): Promise<number | null> {
-  const start = zonedMonthStart(new Date(), timeZone).toISOString();
+async function countMonthCredits(timeZone: string, anchor: Date | null): Promise<number | null> {
+  const start = usagePeriodStart(new Date(), timeZone, anchor).toISOString();
   const { count, error } = await supabase
     .from('recording_credits')
     .select('recording_id', { count: 'exact', head: true })
@@ -1682,11 +1757,11 @@ function freeMonthLimit(limits: FreeLimits | null): number {
   return limits.free_recordings_per_month;
 }
 
-function countCompleted(recordings: Recording[], timeZone: string) {
+function countCompleted(recordings: Recording[], timeZone: string, anchor: Date | null = null) {
   const now = new Date();
   const active = recordings.filter((recording) => recording.status !== 'failed');
   const day = zonedDayStart(now, timeZone).getTime();
-  const month = zonedMonthStart(now, timeZone).getTime();
+  const month = usagePeriodStart(now, timeZone, anchor).getTime();
   return {
     ever: active.length,
     today: active.filter((recording) => new Date(recording.createdAt).getTime() >= day).length,

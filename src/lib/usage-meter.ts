@@ -1,13 +1,8 @@
 import { normalizeOverrideUntil } from '@/lib/pro-grant';
+import { usagePeriodEnd, usagePeriodStart } from '../../shared/parse/period';
 import { PRO_FAIR_USE_RECORDINGS, RECORDINGS_BEFORE_PAYWALL } from '../../shared/parse/quota';
-import { zonedParts, zonedTimeToUtc } from '../../shared/parse/time';
 
 type LimitValue = { free_recordings_per_month: number | null } | null;
-
-function monthStart(now: Date, timeZone: string): number {
-  const parts = zonedParts(now, timeZone);
-  return zonedTimeToUtc({ year: parts.year, month: parts.month, day: 1, hour: 0, minute: 0 }, timeZone).getTime();
-}
 
 export type UsageFacts = {
   completedEver: number;
@@ -39,11 +34,9 @@ export function usageProgress(meter: UsageMeter): number {
   return Math.min(1, Math.max(0, meter.count) / meter.limit);
 }
 
-export function nextMonthReset(now: Date, timeZone: string): Date {
-  const parts = zonedParts(now, timeZone);
-  const year = parts.month === 12 ? parts.year + 1 : parts.year;
-  const month = parts.month === 12 ? 1 : parts.month + 1;
-  return zonedTimeToUtc({ year, month, day: 1, hour: 0, minute: 0 }, timeZone);
+/** Next renewal. Without an anchor this is still the first of the next calendar month. */
+export function nextMonthReset(now: Date, timeZone: string, anchor?: Date | null): Date {
+  return usagePeriodEnd(now, timeZone, anchor ?? null);
 }
 
 export function factsFromRecordings(
@@ -51,9 +44,10 @@ export function factsFromRecordings(
   timeZone: string,
   limits: LimitValue,
   now = new Date(),
+  anchor?: Date | null,
 ): UsageFacts {
   const active = recordings.filter((recording) => recording.status !== 'failed');
-  const start = monthStart(now, timeZone);
+  const start = usagePeriodStart(now, timeZone, anchor ?? null).getTime();
   return {
     completedEver: active.length,
     completedMonth: active.filter((recording) => new Date(recording.createdAt).getTime() >= start).length,
@@ -82,6 +76,15 @@ export function factsFromRpc(value: unknown, fallback: UsageFacts): UsageFacts {
     freeMonthLimit,
     proMonthLimit: number('pro_month_limit', PRO_FAIR_USE_RECORDINGS),
   };
+}
+
+/** Present once the usage-period migration is applied. */
+export function resetsAtFromRpc(value: unknown): string | null {
+  if (!value || typeof value !== 'object' || !('resets_at' in value)) return null;
+  const raw = (value as Record<string, unknown>).resets_at;
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  const time = Date.parse(raw);
+  return Number.isFinite(time) ? new Date(time).toISOString() : null;
 }
 
 /** Undefined when this server build does not report gifts. Null means no active grant. */

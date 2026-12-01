@@ -5,10 +5,11 @@ import { AppText, GlassCard } from '@/components/ui/primitives';
 import { useApp } from '@/data/AppProvider';
 import { useI18n } from '@/i18n';
 import { intlLocale } from '@/i18n/locale';
-import { loadFreeLimits, zonedMonthStart } from '@/lib/free-limits';
+import { loadFreeLimits } from '@/lib/free-limits';
 import { supabase } from '@/lib/supabase';
 import { formatGrantDate, isLifetimeGrant, overrideIsActive } from '@/lib/pro-grant';
-import { factsFromRecordings, factsFromRpc, giftUntilFromRpc, nextMonthReset, usageMeter, usageProgress, type UsageFacts } from '@/lib/usage-meter';
+import { factsFromRecordings, factsFromRpc, giftUntilFromRpc, nextMonthReset, resetsAtFromRpc, usageMeter, usageProgress, type UsageFacts } from '@/lib/usage-meter';
+import { parseUsageInstant, usageAnchor, usagePeriodStart } from '../../shared/parse/period';
 import { PRO_FAIR_USE_RECORDINGS } from '../../shared/parse/quota';
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -16,12 +17,26 @@ export function UsageCard() {
   const app = useApp();
   const { t, locale } = useI18n();
   const { colors } = useTheme();
-  const local = useMemo(
-    () => factsFromRecordings(app.recordings, app.profile.timezone, null),
-    [app.profile.timezone, app.recordings],
+  const anchor = useMemo(
+    () =>
+      usageAnchor({
+        isPro: app.usage.isPro || overrideIsActive(app.giftUntil),
+        signupAt: parseUsageInstant(app.profile.createdAt),
+        premiumStartedAt: parseUsageInstant(app.profile.premiumStartedAt),
+      }),
+    [app.giftUntil, app.profile.createdAt, app.profile.premiumStartedAt, app.usage.isPro],
   );
-  const stamp = `${app.recordings.length}:${app.usage.count}:${app.usage.isPro}:${app.usage.limit}:${app.giftUntil ?? ''}`;
-  const [remote, setRemote] = useState<{ stamp: string; facts: UsageFacts; gift: string | null | undefined } | null>(null);
+  const local = useMemo(
+    () => factsFromRecordings(app.recordings, app.profile.timezone, null, new Date(), anchor),
+    [anchor, app.profile.timezone, app.recordings],
+  );
+  const stamp = `${app.recordings.length}:${app.usage.count}:${app.usage.isPro}:${app.usage.limit}:${app.giftUntil ?? ''}:${app.profile.createdAt ?? ''}:${app.profile.premiumStartedAt ?? ''}`;
+  const [remote, setRemote] = useState<{
+    stamp: string;
+    facts: UsageFacts;
+    gift: string | null | undefined;
+    resetsAt: string | null;
+  } | null>(null);
 
   useEffect(() => {
     if (app.mode !== 'supabase') return;
@@ -29,20 +44,21 @@ export function UsageCard() {
     const ticket = stamp;
     void (async () => {
       const limits = await loadFreeLimits().catch(() => null);
-      const base = factsFromRecordings(app.recordings, app.profile.timezone, limits);
-      const periodStart = zonedMonthStart(new Date(), app.profile.timezone).toISOString();
+      const base = factsFromRecordings(app.recordings, app.profile.timezone, limits, new Date(), anchor);
+      const periodStart = usagePeriodStart(new Date(), app.profile.timezone, anchor).toISOString();
       const { data, error } = await supabase.rpc('my_recording_usage', { p_period_start: periodStart });
       if (!active) return;
       setRemote({
         stamp: ticket,
         facts: error || data == null ? base : factsFromRpc(data, base),
         gift: error || data == null ? undefined : giftUntilFromRpc(data),
+        resetsAt: error || data == null ? null : resetsAtFromRpc(data),
       });
     })();
     return () => {
       active = false;
     };
-  }, [app.mode, app.profile.timezone, app.recordings, app.usage.count, app.usage.isPro, stamp]);
+  }, [anchor, app.mode, app.profile.timezone, app.recordings, app.usage.count, app.usage.isPro, stamp]);
 
   const base = remote?.stamp === stamp ? remote.facts : local;
   const remoteGift = remote?.stamp === stamp ? remote.gift : undefined;
@@ -65,7 +81,8 @@ export function UsageCard() {
       ? t('usage.giftedLifetime')
       : t('usage.giftedUntil', { date: formatGrantDate(giftUntil ?? '', intlLocale(locale), app.profile.timezone) })
     : null;
-  const reset = nextMonthReset(new Date(), app.profile.timezone);
+  const serverReset = remote?.stamp === stamp ? remote.resetsAt : null;
+  const reset = serverReset ? new Date(serverReset) : nextMonthReset(new Date(), app.profile.timezone, anchor);
   const resetLabel = new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone: app.profile.timezone,
     month: 'short',

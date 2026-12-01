@@ -12,6 +12,10 @@ export async function readStorePro(): Promise<boolean | null> {
   return null;
 }
 
+export async function readStorePremium(): Promise<{ plan: 'monthly' | 'yearly' | null; startedAt: string | null } | null> {
+  return null;
+}
+
 export async function loadStoreOffers(): Promise<OfferLoad> {
   return { available: false, offers: fallbackOffers, isPro: false, reason: 'not_configured' };
 }
