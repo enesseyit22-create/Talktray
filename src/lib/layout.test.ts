@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { contentClearance, sheetFrame, sheetTopInset, tabBarBlockHeight } from './layout';
+import { contentClearance, recordClusterWidth, sheetFrame, sheetTopInset, tabBarBlockHeight } from './layout';
 
 describe('sheetFrame', () => {
   it('keeps a short phone sheet inside the screen, above the home indicator', () => {
@@ -88,5 +88,28 @@ describe('tab bar clearance', () => {
   it('grows the bar when the font scale grows', () => {
     expect(tabBarBlockHeight(2)).toBeGreaterThan(80);
     expect(contentClearance(0, 2)).toBeGreaterThan(contentClearance(0, 1));
+  });
+});
+
+describe('record cluster', () => {
+  it('leaves a gap around the orb on a normal phone without shrinking tabs below 44', () => {
+    const bar = 390 - 32;
+    const cluster = recordClusterWidth(bar);
+    expect(cluster).toBe(144);
+    expect((bar - cluster) / 4).toBeGreaterThanOrEqual(44);
+  });
+
+  it('keeps the orb fully tappable on a narrow phone', () => {
+    const bar = 320 - 32;
+    const cluster = recordClusterWidth(bar);
+    expect(cluster).toBe(112);
+    expect((bar - cluster) / 4).toBeGreaterThanOrEqual(44);
+  });
+
+  it('keeps a 360dp phone at the preferred gap while tabs stay at least 44', () => {
+    const bar = 360 - 32;
+    const cluster = recordClusterWidth(bar);
+    expect(cluster).toBe(144);
+    expect((bar - cluster) / 4).toBeGreaterThanOrEqual(44);
   });
 });

@@ -229,7 +229,7 @@ export function Chip({
         {
           backgroundColor: active ? colors.primary : colors.glassStrong,
           borderColor: active ? 'transparent' : colors.glassBorder,
-          minHeight: 40,
+          minHeight: 48,
           justifyContent: 'center',
         },
       ]}

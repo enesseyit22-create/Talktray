@@ -116,7 +116,7 @@ export function UndoToast({
           <Pressable
             onPress={onUndo}
             hitSlop={8}
-            style={{ minHeight: 36, justifyContent: 'center' }}
+            style={{ minWidth: 48, minHeight: 48, justifyContent: 'center', paddingHorizontal: 4 }}
           >
             <AppText color="#F5C16C" weight="bold">
               {t('toast.undo')}

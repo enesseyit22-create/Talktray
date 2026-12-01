@@ -9,7 +9,6 @@ import {
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { WelcomeIntro } from '@/components/WelcomeIntro';
@@ -31,10 +30,7 @@ export default function RootLayout() {
     Manrope_600SemiBold: require('../../assets/fonts/Manrope-SemiBold.ttf'),
   });
 
-  useEffect(() => {
-    if (loaded || error) SplashScreen.hideAsync().catch(() => undefined);
-  }, [loaded, error]);
-
+  // WelcomeIntro hides the native splash once its first frame matches and the logo is loaded.
   if (!loaded && !error) return null;
 
   return (

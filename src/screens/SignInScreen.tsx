@@ -100,7 +100,7 @@ export function SignInScreen() {
           {error ? <AppText color={colors.danger}>{error}</AppText> : null}
           {info ? <AppText color={colors.success}>{info}</AppText> : null}
           <PrimaryButton label={mode === 'in' ? t('auth.signIn') : t('auth.signUp')} onPress={() => void submit()} loading={loading} />
-          <Pressable onPress={() => setMode(mode === 'in' ? 'up' : 'in')}>
+          <Pressable onPress={() => setMode(mode === 'in' ? 'up' : 'in')} style={{ minHeight: 48, justifyContent: 'center' }}>
             <AppText weight="semibold" color={colors.primary} style={{ textAlign: 'center' }}>
               {mode === 'in' ? t('auth.switchSignUp') : t('auth.switchSignIn')}
             </AppText>

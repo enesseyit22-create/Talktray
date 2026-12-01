@@ -20,6 +20,6 @@ export default function Index() {
   }
   if (!onboardingDone) return <Redirect href="/onboarding" />;
   if (!user) return <Redirect href="/sign-in" />;
-  if (hasPendingRecord()) return <Redirect href="/record?autostart=1" />;
+  if (hasPendingRecord()) return <Redirect href="/home" />;
   return <Redirect href="/home" />;
 }
