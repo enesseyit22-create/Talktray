@@ -12,6 +12,7 @@ import { router } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { speechRecordingCore } from '@/capture/speech-recording';
+import { setCaptureBusy } from '@/capture/activity';
 import { useApp } from '@/data/AppProvider';
 import { useI18n } from '@/i18n';
 import { errorText, RecordingKeptError } from '@/lib/errors';
@@ -84,6 +85,10 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
   const recorder = useAudioRecorder(SPEECH_OPTIONS);
   const state = useAudioRecorderState(recorder, 200);
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    setCaptureBusy(state.isRecording || busy);
+  }, [busy, state.isRecording]);
+  useEffect(() => () => setCaptureBusy(false), []);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingTake | null>(null);
   const [limits, setLimits] = useState<FreeLimits | null>(null);
