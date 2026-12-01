@@ -1,5 +1,8 @@
+import { classifyCircleError } from '@/lib/circle-error';
 import { supabase } from '@/lib/supabase';
 import { normalizeInviteCode } from '@/services/shared-lists';
+
+export { classifyCircleError };
 
 export type Circle = {
   id: string;
@@ -7,6 +10,21 @@ export type Circle = {
   emoji: string;
   ownerId: string;
   inviteCode: string;
+};
+
+export type CircleMember = {
+  userId: string;
+  displayName: string;
+};
+
+export type CircleList = {
+  id: string;
+  name: string;
+};
+
+export type CircleBoard = Circle & {
+  members: CircleMember[];
+  lists: CircleList[];
 };
 
 function mapCircle(row: Record<string, unknown>): Circle {
@@ -20,9 +38,44 @@ function mapCircle(row: Record<string, unknown>): Circle {
 }
 
 export async function loadCircles(): Promise<Circle[]> {
-  const { data, error } = await supabase.from('circles').select('*').order('created_at', { ascending: true });
-  if (error) throw error;
-  return (data ?? []).map((row) => mapCircle(row as Record<string, unknown>));
+  const board = await loadCircleBoard();
+  return board;
+}
+
+export async function loadCircleBoard(): Promise<CircleBoard[]> {
+  const [circles, members, lists] = await Promise.all([
+    supabase.from('circles').select('*').order('created_at', { ascending: true }),
+    supabase.from('circle_members').select('circle_id, user_id, display_name'),
+    supabase.from('shared_lists').select('id, name, circle_id').not('circle_id', 'is', null),
+  ]);
+  if (circles.error) throw circles.error;
+  if (members.error) throw members.error;
+  if (lists.error) throw lists.error;
+  const people = new Map<string, CircleMember[]>();
+  for (const row of members.data ?? []) {
+    const circleId = String(row.circle_id);
+    const list = people.get(circleId) ?? [];
+    list.push({
+      userId: String(row.user_id),
+      displayName: String(row.display_name ?? '').trim(),
+    });
+    people.set(circleId, list);
+  }
+  const listsByCircle = new Map<string, CircleList[]>();
+  for (const row of lists.data ?? []) {
+    const circleId = String(row.circle_id);
+    const list = listsByCircle.get(circleId) ?? [];
+    list.push({ id: String(row.id), name: String(row.name ?? '') });
+    listsByCircle.set(circleId, list);
+  }
+  return (circles.data ?? []).map((row) => {
+    const circle = mapCircle(row as Record<string, unknown>);
+    return {
+      ...circle,
+      members: people.get(circle.id) ?? [],
+      lists: listsByCircle.get(circle.id) ?? [],
+    };
+  });
 }
 
 export async function createCircle(name: string, emoji: string): Promise<Circle> {

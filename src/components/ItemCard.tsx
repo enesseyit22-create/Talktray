@@ -110,10 +110,15 @@ export function ItemCard({
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Pressable
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: Boolean(item.completedAt) }}
+          accessibilityLabel={item.completedAt ? t('archive.restore', { title: item.title }) : t('done')}
+          hitSlop={8}
           onPress={() => {
             haptic('success');
             onToggle?.();
           }}
+          style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
         >
           <TypeIcon type={item.type} done={Boolean(item.completedAt)} />
         </Pressable>

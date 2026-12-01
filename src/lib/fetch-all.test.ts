@@ -26,4 +26,13 @@ describe('fetchAllPages', () => {
     expect(result.data).toBeNull();
     expect(result.error).toBeInstanceOf(Error);
   });
+
+  it('drops earlier pages when a later page fails', async () => {
+    const result = await fetchAllPages((from) => {
+      if (from === 0) return Promise.resolve({ data: source.slice(0, 1000), error: null });
+      return Promise.resolve({ data: null, error: new Error('page') });
+    });
+    expect(result.data).toBeNull();
+    expect(result.error).toBeInstanceOf(Error);
+  });
 });
