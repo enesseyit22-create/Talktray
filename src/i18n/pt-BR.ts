@@ -93,6 +93,8 @@ export const ptBR: Dictionary = {
     todayEmpty: 'Nada para hoje',
     recentItems: 'Recentes',
     overdueCount: '{count} atrasadas',
+    usageChip: '{count}/{limit}',
+    usagePro: 'Pro {count}/{limit}',
     familyTitle: 'Família',
     familyBody: 'Listas compartilhadas com quem mora em casa. Convide e marquem juntos.',
     familyShare: 'Compartilhar convite',

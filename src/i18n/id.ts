@@ -93,6 +93,8 @@ export const id: Dictionary = {
     todayEmpty: 'Tidak ada untuk hari ini',
     recentItems: 'Terbaru',
     overdueCount: '{count} terlambat',
+    usageChip: '{count}/{limit}',
+    usagePro: 'Pro {count}/{limit}',
     familyTitle: 'Keluarga',
     familyBody: 'Daftar bersama orang di rumah. Undang mereka dan centang bersama.',
     familyShare: 'Bagikan undangan',

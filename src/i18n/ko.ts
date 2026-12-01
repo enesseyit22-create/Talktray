@@ -93,6 +93,8 @@ export const ko: Dictionary = {
     todayEmpty: '오늘 할 일이 없습니다',
     recentItems: '최근',
     overdueCount: '기한 지남 {count}개',
+    usageChip: '{count}/{limit}',
+    usagePro: 'Pro {count}/{limit}',
     familyTitle: '가족',
     familyBody: '집에 있는 사람들과 공유 목록. 초대하고 함께 체크하세요.',
     familyShare: '초대 공유',

@@ -212,10 +212,12 @@ export function Chip({
   label,
   active,
   onPress,
+  compact = false,
 }: {
   label: string;
   active?: boolean;
   onPress: () => void;
+  compact?: boolean;
 }) {
   const { colors } = useTheme();
   return (
@@ -227,14 +229,15 @@ export function Chip({
       style={[
         styles.chip,
         {
-          backgroundColor: active ? colors.primary : colors.glassStrong,
+          backgroundColor: active ? colors.primary : 'transparent',
           borderColor: active ? 'transparent' : colors.glassBorder,
-          minHeight: 48,
+          minHeight: compact ? 36 : 48,
+          paddingHorizontal: compact ? 12 : 14,
           justifyContent: 'center',
         },
       ]}
     >
-      <AppText numberOfLines={1} size={13} weight="semibold" color={active ? colors.onPrimary : colors.text} style={styles.chipLabel}>
+      <AppText numberOfLines={1} size={compact ? 12 : 13} weight="semibold" color={active ? colors.onPrimary : colors.text} style={styles.chipLabel}>
         {label}
       </AppText>
     </Pressable>

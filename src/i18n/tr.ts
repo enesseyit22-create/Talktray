@@ -93,6 +93,8 @@ export const tr: Dictionary = {
     todayEmpty: 'Bugün için bir şey yok',
     recentItems: 'Son eklenenler',
     overdueCount: '{count} gecikmiş',
+    usageChip: '{count}/{limit}',
+    usagePro: 'Pro {count}/{limit}',
     familyTitle: 'Aile',
     familyBody: 'Evdekilerle ortak listeler. Davet et, birlikte işaretle.',
     familyShare: 'Daveti paylaş',

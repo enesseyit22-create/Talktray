@@ -93,6 +93,8 @@ export const fr: Dictionary = {
     todayEmpty: 'Rien pour aujourd’hui',
     recentItems: 'Récents',
     overdueCount: '{count} en retard',
+    usageChip: '{count}/{limit}',
+    usagePro: 'Pro {count}/{limit}',
     familyTitle: 'Famille',
     familyBody: 'Des listes partagées avec les gens de la maison. Invite-les et cochez ensemble.',
     familyShare: 'Partager l’invitation',

@@ -1,4 +1,4 @@
-import { Bell, ChevronRight, Users } from 'lucide-react-native';
+import { Archive, Bell, ChevronRight, Share2, Users } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Pressable, ScrollView, Share, View } from 'react-native';
@@ -6,8 +6,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Aurora } from '@/components/Aurora';
-import { CaptureTools } from '@/components/CaptureTools';
-import { Logo } from '@/components/Brand';
+import { CaptureTools, ExampleLinks } from '@/components/CaptureTools';
 import { tabBarClearance } from '@/components/GlassTabBar';
 import { ItemCard } from '@/components/ItemCard';
 import { useCapture } from '@/capture/CaptureProvider';
@@ -16,7 +15,7 @@ import { RecordingCard } from '@/components/RecordingCard';
 import { SearchBar } from '@/components/SearchBar';
 import { EditSheet, type EditableItem } from '@/components/EditSheet';
 import { UndoToast, useUndoDelete } from '@/components/UndoToast';
-import { AppText, Chip, EmptyState, GlassCard, PrimaryButton, Sheet } from '@/components/ui/primitives';
+import { AppText, Chip, EmptyState, PrimaryButton, Sheet } from '@/components/ui/primitives';
 import { useApp } from '@/data/AppProvider';
 import type { InboxItem } from '@/domain/types';
 import { errorText } from '@/lib/errors';
@@ -29,6 +28,7 @@ import { useI18n } from '@/i18n';
 import { formatInviteCode, inviteLink, loadSharedLists, type SharedList } from '@/services/shared-lists';
 import { useTheme } from '@/theme/ThemeProvider';
 import { todayTasks } from '@/lib/home-summary';
+import { usageHeadline } from '@/lib/usage-label';
 import { deviceTimeZone, isSameZonedDay } from '../../shared/parse/time';
 import { localWeekKey, summarizeWeek } from '@/lib/week-summary';
 import { streakCount, streakMilestone } from '@/lib/streak';
@@ -39,7 +39,7 @@ type Filter = 'today' | 'overdue' | 'reminders' | 'calendar' | 'shopping' | 'all
 export function InboxScreen() {
   const { t } = useI18n();
   const { colors } = useTheme();
-  const { profile, usage, items, recordings, user, updateItem, deleteItem, deleteItems, deleteRecording, deleteAllRecordings, toggleComplete } = useApp();
+  const { profile, usage, plan, items, recordings, user, updateItem, deleteItem, deleteItems, deleteRecording, deleteAllRecordings, toggleComplete } = useApp();
   const undo = useUndoDelete({ deleteItem, deleteRecording });
   const [familyList, setFamilyList] = useState<SharedList | null>(null);
   const capture = useCapture();
@@ -97,6 +97,9 @@ export function InboxScreen() {
   ).length;
   const greeting = t(`greet.${greetingKey(now, deviceTimeZone())}`);
   const todayCount = todayTasks(shownItems, now, profile.timezone).length;
+  const usageLine = usageHeadline({ plan, count: usage.count, limit: usage.limit });
+  const listEmpty = shown.length === 0 && !showOverdueSection && (filter === 'today' || filter === 'all');
+  const showExamples = recordings.every((recording) => recording.status === 'failed') || listEmpty;
   const streak = streakCount(shownItems.map((item) => item.completedAt), now, profile.timezone);
   const milestone = streakMilestone(streak);
   const week = summarizeWeek(items, recordings, now, profile.timezone);
@@ -149,21 +152,25 @@ export function InboxScreen() {
   };
   return (
     <Aurora>
-      <ScrollView contentContainerStyle={{ padding: 20, paddingTop: Math.max(insets.top, 16) + 8, paddingBottom: tabBarClearance(insets.bottom) + 120, gap: 20 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Logo animated />
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: Math.max(insets.top, 16) + 4, paddingBottom: tabBarClearance(insets.bottom) + 120, gap: 18 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <AppText size={28} weight="extrabold" numberOfLines={2}>
+              {profile.displayName ? t('greet.hello', { greeting, name: profile.displayName }) : greeting}
+            </AppText>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('stats.streak', { count: streak })} onPress={() => router.push('/stats')} style={{ minHeight: 32, justifyContent: 'center', alignSelf: 'flex-start' }}>
+              <AppText size={13} weight="semibold" color={colors.muted}>
+                {t('stats.streak', { count: streak })}
+                {milestone ? ` · ${t('stats.milestone', { count: milestone })}` : ''}
+              </AppText>
+            </Pressable>
+          </View>
+          <UsageChip line={usageLine} />
           <Pressable
             onPress={() => setBell(true)}
-            style={{
-              width: 48,
-              height: 48,
-              borderRadius: 24,
-              backgroundColor: colors.glassStrong,
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderWidth: 1,
-              borderColor: colors.glassBorder,
-            }}
+            accessibilityRole="button"
+            accessibilityLabel={t('comingUp')}
+            style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }}
           >
             <Bell color={colors.text} size={20} />
             {upcoming.length ? (
@@ -171,18 +178,9 @@ export function InboxScreen() {
             ) : null}
           </Pressable>
         </View>
-        <View>
-          <AppText size={34} weight="extrabold">
-            {profile.displayName ? t('greet.hello', { greeting, name: profile.displayName }) : greeting}
-          </AppText>
-          <AppText color={colors.muted}>{t('greet.subtitle')}</AppText>
-          <Pressable accessibilityRole="button" accessibilityLabel={t('stats.streak', { count: streak })} onPress={() => router.push('/stats')} style={{ minHeight: 48, justifyContent: 'center' }}>
-            <AppText weight="bold">{t('stats.streak', { count: streak })}{milestone ? ` · ${t('stats.milestone', { count: milestone })}` : ''}</AppText>
-          </Pressable>
-        </View>
-        <View style={{ alignItems: 'center', marginVertical: 4 }}>
+        <View style={{ alignItems: 'center', gap: 4 }}>
           <RecordOrb
-            size={176}
+            size={128}
             recording={capture.isRecording}
             accessibilityLabel={t('tabs.record')}
             label={capture.isRecording ? recordingClock(capture.durationMillis, capture.maxSeconds) : capture.busy ? t('record.processing') : undefined}
@@ -190,120 +188,99 @@ export function InboxScreen() {
             onHoldStart={() => void capture.start()}
             onHoldEnd={() => void capture.stopAndSubmit()}
           />
+          <Pressable onPress={() => setFilter('today')} accessibilityRole="button" style={{ minHeight: 36, justifyContent: 'center' }}>
+            <AppText size={14} weight="semibold" color={colors.muted}>
+              {todayCount ? t('home.todayCount', { count: todayCount }) : t('home.todayEmpty')}
+              {overdue.length ? (
+                <AppText size={14} weight="semibold" color={colors.danger}>
+                  {` · ${t('home.overdueCount', { count: overdue.length })}`}
+                </AppText>
+              ) : null}
+            </AppText>
+          </Pressable>
         </View>
-        <Pressable
-          onPress={() => setFilter('today')}
-          accessibilityRole="button"
-          style={{ minHeight: 48, justifyContent: 'center', marginTop: -8 }}
-        >
-          <AppText size={15} weight="semibold" color={colors.muted}>
-            {todayCount ? t('home.todayCount', { count: todayCount }) : t('home.todayEmpty')}
-            {overdue.length ? (
-              <AppText size={15} weight="semibold" color={colors.danger}>
-                {` · ${t('home.overdueCount', { count: overdue.length })}`}
-              </AppText>
-            ) : null}
-          </AppText>
-        </Pressable>
         <CaptureTools />
+        {showExamples && !listEmpty ? <ExampleLinks /> : null}
         <SearchBar value={query} onChangeText={setQuery} />
         {searching ? null : (
           <>
-          <GlassCard padding={16} style={{ gap: 12 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
             <Pressable
               onPress={() => router.push('/lists')}
               accessibilityRole="button"
               accessibilityLabel={familyList?.name || t('home.familyTitle')}
-              style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12 }}
+              style={{ flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10 }}
             >
-              <View
-                style={{
-                  width: 48,
-                  height: 48,
-                  borderRadius: 16,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: colors.task.tile,
-                }}
-              >
-                <Users color={colors.primary} size={20} />
-              </View>
-              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                <AppText weight="bold" size={17} numberOfLines={1}>
+              <Users color={colors.primary} size={18} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <AppText weight="semibold" numberOfLines={1}>
                   {familyList?.name || t('home.familyTitle')}
                 </AppText>
-                <AppText size={13} color={colors.muted} numberOfLines={2}>
+                <AppText size={12} color={colors.muted} numberOfLines={1}>
                   {t('home.familyBody')}
                 </AppText>
               </View>
-              <ChevronRight color={colors.soft} size={18} />
-            </Pressable>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               {familyList ? (
-                <View
-                  style={{
-                    minHeight: 48,
-                    paddingHorizontal: 14,
-                    borderRadius: 999,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    backgroundColor: colors.task.tile,
-                  }}
-                >
-                  <AppText weight="bold" color={colors.primary}>
-                    {formatInviteCode(familyList.inviteCode).slice(0, 4)}
-                  </AppText>
-                </View>
+                <AppText size={13} weight="bold" color={colors.primary}>
+                  {formatInviteCode(familyList.inviteCode).slice(0, 4)}
+                </AppText>
               ) : null}
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <PrimaryButton tone="glass" label={t('home.familyShare')} onPress={shareFamily} />
-              </View>
-            </View>
-          </GlassCard>
-          {weekOpen ? (
-            <GlassCard padding={14} style={{ gap: 6 }}>
-              <AppText weight="bold">{t('stats.weekTitle')}</AppText>
-              <AppText>{t('stats.done', { count: week.done })}</AppText>
-              <AppText>{t('stats.recordings', { count: week.recordings })}</AppText>
-              <PrimaryButton
-                tone="glass"
-                label={t('stats.open')}
-                onPress={() => {
-                  void AsyncStorage.setItem(`talktray.week.${localWeekKey(now, profile.timezone)}`, '1');
-                  setWeekOpen(false);
-                  router.push('/stats');
-                }}
-              />
-              <PrimaryButton
-                tone="glass"
-                label={t('stats.dismiss')}
-                onPress={() => {
-                  void AsyncStorage.setItem(`talktray.week.${localWeekKey(now, profile.timezone)}`, '1');
-                  setWeekOpen(false);
-                }}
-              />
-            </GlassCard>
-          ) : null}
+              <ChevronRight color={colors.soft} size={16} />
+            </Pressable>
+            <Pressable
+              onPress={shareFamily}
+              accessibilityRole="button"
+              accessibilityLabel={t('home.familyShare')}
+              style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Share2 color={colors.primary} size={18} />
+            </Pressable>
+          </View>
           {tip ? (
-            <GlassCard padding={14} style={{ gap: 8 }}>
-              <AppText>{t('tips.round3')}</AppText>
-              <PrimaryButton
-                tone="glass"
-                label={t('tips.dismiss')}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <AppText size={13} color={colors.muted} style={{ flex: 1 }}>
+                {t('tips.round3')}
+              </AppText>
+              <Pressable
                 onPress={() => {
                   void AsyncStorage.setItem('talktray.tip.round3', '1');
                   setTip(false);
                 }}
-              />
-            </GlassCard>
+                accessibilityRole="button"
+                style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 4 }}
+              >
+                <AppText size={13} weight="semibold" color={colors.primary}>
+                  {t('tips.dismiss')}
+                </AppText>
+              </Pressable>
+            </View>
           ) : null}
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <View style={{ flex: 1 }}>
-              <PrimaryButton tone="glass" label={t('groups.open')} onPress={() => router.push('/groups')} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <PrimaryButton tone="glass" label={t('archive.open')} onPress={() => router.push('/archive')} />
-            </View>
+          <View
+            style={{
+              flexDirection: 'row',
+              borderRadius: 14,
+              borderWidth: 1,
+              borderColor: colors.glassBorder,
+              overflow: 'hidden',
+            }}
+          >
+            <Pressable
+              onPress={() => router.push('/groups')}
+              accessibilityRole="button"
+              style={{ flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+            >
+              <Users color={colors.text} size={16} />
+              <AppText weight="semibold">{t('groups.open')}</AppText>
+            </Pressable>
+            <View style={{ width: 1, backgroundColor: colors.glassBorder }} />
+            <Pressable
+              onPress={() => router.push('/archive')}
+              accessibilityRole="button"
+              style={{ flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+            >
+              <Archive color={colors.text} size={16} />
+              <AppText weight="semibold">{t('archive.open')}</AppText>
+            </Pressable>
           </View>
           </>
         )}
@@ -341,22 +318,22 @@ export function InboxScreen() {
           </View>
         ) : (
           <>
+          <View style={{ marginHorizontal: -20, overflow: 'hidden' }}>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            style={{ marginHorizontal: -20 }}
-            contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}
+            contentContainerStyle={{ gap: 6, paddingHorizontal: 20, alignItems: 'center' }}
           >
             {(['today', 'overdue', 'reminders', 'calendar', 'shopping', 'all'] as Filter[]).map((key) => (
-              <Chip key={key} label={t(`filters.${key}`)} active={filter === key} onPress={() => setFilter(key)} />
+              <Chip key={key} compact label={t(`filters.${key}`)} active={filter === key} onPress={() => setFilter(key)} />
             ))}
-          </ScrollView>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-            <Chip label={t('categories.all')} active={category === 'all'} onPress={() => setCategory('all')} />
+            <View style={{ width: 1, height: 16, backgroundColor: colors.glassBorder, marginHorizontal: 4 }} />
+            <Chip compact label={t('categories.all')} active={category === 'all'} onPress={() => setCategory('all')} />
             {CATEGORIES.map((key) => (
-              <Chip key={key} label={t(`categories.${key}`)} active={category === key} onPress={() => setCategory(key)} />
+              <Chip key={key} compact label={t(`categories.${key}`)} active={category === key} onPress={() => setCategory(key)} />
             ))}
           </ScrollView>
+          </View>
           {showOverdueSection ? (
             <View style={{ gap: 10 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -398,6 +375,7 @@ export function InboxScreen() {
                   {t('home.example')}
                 </AppText>
               ) : null}
+              {listEmpty ? <ExampleLinks /> : null}
             </View>
           ) : (
             shown.map((item) => (
@@ -411,10 +389,38 @@ export function InboxScreen() {
               />
             ))
           )}
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Stat value={String(recordings.length)} label={t('home.voiceNotes')} tint={colors.task} />
-            <Stat value={String(activeTasks)} label={t('home.activeTasks')} tint={colors.shopping} />
-            <Stat value={String(notesToday)} label={t('home.notesToday')} tint={colors.note} />
+          <View style={{ gap: 4 }}>
+            {weekOpen ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Pressable
+                  onPress={() => router.push('/stats')}
+                  accessibilityRole="button"
+                  style={{ flex: 1, minHeight: 36, justifyContent: 'center' }}
+                >
+                  <AppText size={13} color={colors.muted} numberOfLines={1}>
+                    {t('stats.weekTitle')} · {t('stats.done', { count: week.done })} · {t('stats.recordings', { count: week.recordings })}
+                  </AppText>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    void AsyncStorage.setItem(`talktray.week.${localWeekKey(now, profile.timezone)}`, '1');
+                    setWeekOpen(false);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('stats.dismiss')}
+                  style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 4 }}
+                >
+                  <AppText size={13} weight="semibold" color={colors.muted}>
+                    {t('stats.dismiss')}
+                  </AppText>
+                </Pressable>
+              </View>
+            ) : null}
+            <Pressable onPress={() => router.push('/stats')} accessibilityRole="button" style={{ flexDirection: 'row', minHeight: 48 }}>
+              <Stat value={String(recordings.length)} label={t('home.voiceNotes')} tint={colors.task.icon} />
+              <Stat value={String(activeTasks)} label={t('home.activeTasks')} tint={colors.shopping.icon} />
+              <Stat value={String(notesToday)} label={t('home.notesToday')} tint={colors.note.icon} />
+            </Pressable>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
             <AppText weight="bold" size={18}>
@@ -543,26 +549,47 @@ export function InboxScreen() {
   );
 }
 
-function Stat({
-  value,
-  label,
-  tint,
-}: {
-  value: string;
-  label: string;
-  tint: { tile: string; icon: string };
-}) {
+function Stat({ value, label, tint }: { value: string; label: string; tint: string }) {
   const { colors } = useTheme();
   return (
-    <GlassCard padding={12} style={{ flex: 1, minWidth: 0, gap: 2 }}>
-      <View style={{ width: 28, height: 28, borderRadius: 10, backgroundColor: tint.tile }} />
-      <AppText size={20} weight="extrabold" color={tint.icon}>
+    <View style={{ flex: 1, minWidth: 0, gap: 2, paddingVertical: 4 }}>
+      <AppText size={20} weight="extrabold" color={tint}>
         {value}
       </AppText>
-      <AppText size={11} color={colors.muted}>
+      <AppText size={12} color={colors.muted} numberOfLines={1}>
         {label}
       </AppText>
-    </GlassCard>
+    </View>
+  );
+}
+
+function UsageChip({ line }: { line: ReturnType<typeof usageHeadline> }) {
+  const { t } = useI18n();
+  const { colors } = useTheme();
+  if (line.kind === 'pending') {
+    return <View style={{ width: 64, height: 28, borderRadius: 99, backgroundColor: colors.field }} />;
+  }
+  const text =
+    line.kind === 'pro'
+      ? t('home.usagePro', { count: line.count, limit: line.limit })
+      : line.kind === 'open'
+        ? String(line.count)
+        : t('home.usageChip', { count: line.count, limit: line.limit });
+  return (
+    <View
+      style={{
+        minHeight: 32,
+        paddingHorizontal: 10,
+        borderRadius: 99,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: colors.field,
+      }}
+    >
+      <AppText size={12} weight="semibold" color={line.kind === 'pro' ? colors.primary : colors.text}>
+        {text}
+      </AppText>
+    </View>
   );
 }
 

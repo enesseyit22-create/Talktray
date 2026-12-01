@@ -91,6 +91,8 @@ export const en = {
     todayEmpty: 'Nothing for today',
     recentItems: 'Recent',
     overdueCount: '{count} overdue',
+    usageChip: '{count}/{limit}',
+    usagePro: 'Pro {count}/{limit}',
     familyTitle: 'Family',
     familyBody: 'Shared lists with the people at home. Invite them and tick items together.',
     familyShare: 'Share invite',

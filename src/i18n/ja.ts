@@ -93,6 +93,8 @@ export const ja: Dictionary = {
     todayEmpty: '今日の予定はありません',
     recentItems: '最近',
     overdueCount: '期限超過 {count}件',
+    usageChip: '{count}/{limit}',
+    usagePro: 'Pro {count}/{limit}',
     familyTitle: '家族',
     familyBody: '家の人との共有リスト。招待して、一緒にチェックしましょう。',
     familyShare: '招待を共有',
