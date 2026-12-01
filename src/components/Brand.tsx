@@ -128,18 +128,21 @@ function Letter({
   index,
   size,
   play,
+  conceal,
 }: {
   char: string;
   color: string;
   index: number;
   size: number;
   play: boolean;
+  /** Stay invisible until `play`, so the splash can hold the letters for the second beat. */
+  conceal?: boolean;
 }) {
-  const opacity = useSharedValue(play ? 0 : 1);
+  const opacity = useSharedValue(play || !conceal ? (play ? 0 : 1) : 0);
   const shift = useSharedValue(play ? 10 : 0);
   useEffect(() => {
     if (!play) {
-      opacity.value = 1;
+      opacity.value = conceal ? 0 : 1;
       shift.value = 0;
       return;
     }
@@ -148,7 +151,7 @@ function Letter({
     shift.value = 10;
     opacity.value = withDelay(delay, withTiming(1, { duration: 280 }));
     shift.value = withDelay(delay, withTiming(0, { duration: 280 }));
-  }, [index, opacity, play, shift]);
+  }, [conceal, index, opacity, play, shift]);
   const style = useAnimatedStyle(() => ({
     opacity: opacity.value,
     transform: [{ translateY: shift.value }],
@@ -171,7 +174,7 @@ function Letter({
   );
 }
 
-function Wordmark({ size, play }: { size: number; play: boolean }) {
+function Wordmark({ size, play, conceal }: { size: number; play: boolean; conceal?: boolean }) {
   const { colors } = useTheme();
   const reduce = useReduceMotion();
   return (
@@ -184,6 +187,7 @@ function Wordmark({ size, play }: { size: number; play: boolean }) {
           index={index}
           size={size}
           play={play && !reduce}
+          conceal={Boolean(conceal) && !(play && reduce)}
         />
       ))}
     </View>
@@ -196,6 +200,7 @@ export function Logo({
   layout = 'row',
   play,
   showMark = true,
+  concealWordmark = false,
   slotRef,
   onSlotLayout,
 }: {
@@ -205,6 +210,8 @@ export function Logo({
   /** Overrides the one-time welcome flag. `false` holds the letters until the splash handoff. */
   play?: boolean;
   showMark?: boolean;
+  /** Keep the TalkTray letters laid out but invisible until `play`. */
+  concealWordmark?: boolean;
   slotRef?: Ref<RNView>;
   onSlotLayout?: () => void;
 }) {
@@ -226,7 +233,7 @@ export function Logo({
       ) : (
         <View ref={slotRef} onLayout={onSlotLayout} collapsable={false} style={{ width: size, height: size }} />
       )}
-      <Wordmark size={wordSize} play={motion} />
+      <Wordmark size={wordSize} play={motion} conceal={concealWordmark && !motion} />
     </View>
   );
 }

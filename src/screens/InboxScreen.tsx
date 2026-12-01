@@ -1,4 +1,4 @@
-import { Bell, ChevronRight, Share2, Users } from 'lucide-react-native';
+import { Bell, ChevronLeft, ChevronRight, Share2, Users } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Pressable, ScrollView, Share, View } from 'react-native';
@@ -148,6 +148,15 @@ export function InboxScreen() {
   return (
     <Aurora>
       <ScrollView contentContainerStyle={{ padding: 20, paddingTop: Math.max(insets.top, 16) + 8, paddingBottom: tabBarClearance(insets.bottom), gap: 16 }}>
+        <Pressable
+          onPress={() => router.navigate('/home')}
+          accessibilityRole="button"
+          accessibilityLabel={t('tabs.home')}
+          style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 2 }}
+        >
+          <ChevronLeft color={colors.muted} size={20} />
+          <AppText color={colors.muted}>{t('tabs.home')}</AppText>
+        </Pressable>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <Logo animated />
           <Pressable

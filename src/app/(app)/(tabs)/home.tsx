@@ -1,5 +1,5 @@
-import { InboxScreen } from '@/screens/InboxScreen';
+import { HomeScreen } from '@/screens/HomeScreen';
 
 export default function HomeRoute() {
-  return <InboxScreen />;
+  return <HomeScreen />;
 }

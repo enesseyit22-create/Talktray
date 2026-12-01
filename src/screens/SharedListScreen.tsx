@@ -5,11 +5,13 @@ import { AppState, Platform, Pressable, ScrollView, Share, StatusBar, View } fro
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Aurora } from '@/components/Aurora';
+import { MemberAvatar, MemberChip } from '@/components/MemberChip';
 import { WhenField } from '@/components/WhenField';
 import { AppText, EmptyState, Field, GlassCard, PrimaryButton, Sheet, Skeleton } from '@/components/ui/primitives';
 import { useApp } from '@/data/AppProvider';
 import { useI18n } from '@/i18n';
 import { formatDueLabel } from '@/lib/format';
+import { assignMemberTones, type MemberTone } from '@/lib/member-color';
 import { haptic } from '@/lib/haptics';
 import { useNow } from '@/lib/useNow';
 import { createId } from '@/lib/id';
@@ -81,6 +83,7 @@ export function SharedListScreen({ listId }: { listId: string }) {
     };
   }, [listId, reload]);
 
+  const tones = assignMemberTones(members.map((member) => member.userId));
   const owner = Boolean(list && app.user && list.ownerId === app.user.id);
   const sorted = sortSharedItems(items ?? []);
   const doneCount = sorted.filter((item) => item.doneAt).length;
@@ -219,7 +222,7 @@ export function SharedListScreen({ listId }: { listId: string }) {
           hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel={t('close')}
-          style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 2 }}
+          style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 2 }}
         >
           <ChevronLeft color={colors.muted} size={20} />
           <AppText color={colors.muted}>{t('shared.title')}</AppText>
@@ -234,11 +237,17 @@ export function SharedListScreen({ listId }: { listId: string }) {
             <AppText size={30} weight="extrabold" numberOfLines={2}>
               {list.name}
             </AppText>
-            <AppText size={13} color={colors.muted} numberOfLines={2}>
-              {members
-                .map((member) => member.displayName || t('shared.someone'))
-                .join(' · ')}
-            </AppText>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {members.map((member) => (
+                <MemberChip
+                  key={member.userId}
+                  userId={member.userId}
+                  name={member.displayName}
+                  fallback={t('shared.someone')}
+                  tone={tones.get(member.userId)}
+                />
+              ))}
+            </View>
 
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <View style={{ flex: 1, minWidth: 0 }}>
@@ -261,19 +270,22 @@ export function SharedListScreen({ listId }: { listId: string }) {
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked: Boolean(item.doneAt) }}
                       accessibilityLabel={item.title}
-                      hitSlop={6}
-                      style={{
-                        width: 32,
-                        height: 32,
-                        borderRadius: 16,
-                        borderWidth: 2,
-                        borderColor: item.doneAt ? colors.success : colors.soft,
-                        backgroundColor: item.doneAt ? colors.success : 'transparent',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
+                      style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
                     >
-                      {item.doneAt ? <Check color="#fff" size={18} /> : null}
+                      <View
+                        style={{
+                          width: 28,
+                          height: 28,
+                          borderRadius: 14,
+                          borderWidth: 2,
+                          borderColor: item.doneAt ? colors.success : colors.soft,
+                          backgroundColor: item.doneAt ? colors.success : 'transparent',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        {item.doneAt ? <Check color="#fff" size={16} /> : null}
+                      </View>
                     </Pressable>
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <AppText
@@ -283,10 +295,9 @@ export function SharedListScreen({ listId }: { listId: string }) {
                       >
                         {item.title}
                       </AppText>
-                      {doneByName ? (
-                        <AppText size={12} color={colors.muted}>
-                          {t('shared.doneBy', { name: doneByName })}
-                        </AppText>
+                      <MemberCredit userId={item.addedBy} name={nameOf(item.addedBy)} kind="added" tone={tones.get(item.addedBy ?? '')} />
+                      {item.doneAt ? (
+                        <MemberCredit userId={item.doneBy} name={doneByName} kind="done" tone={tones.get(item.doneBy ?? '')} />
                       ) : null}
                       {item.dueAt && !item.doneAt ? (
                         <AppText size={12} numberOfLines={1} color={colors.muted}>
@@ -299,7 +310,7 @@ export function SharedListScreen({ listId }: { listId: string }) {
                       accessibilityRole="button"
                       accessibilityLabel={t('shared.remind')}
                       hitSlop={8}
-                      style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
+                      style={{ minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
                     >
                       <Bell color={item.dueAt ? colors.primary : colors.muted} size={18} />
                     </Pressable>
@@ -308,7 +319,7 @@ export function SharedListScreen({ listId }: { listId: string }) {
                       accessibilityRole="button"
                       accessibilityLabel={t('delete')}
                       hitSlop={8}
-                      style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
+                      style={{ minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
                     >
                       <Trash2 color={colors.danger} size={18} />
                     </Pressable>
@@ -349,7 +360,7 @@ export function SharedListScreen({ listId }: { listId: string }) {
               {owner ? <PrimaryButton tone="glass" label={t('shared.newCode')} onPress={() => void rotate()} /> : null}
             </GlassCard>
 
-            <Pressable onPress={() => setConfirmLeave(true)} style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'center' }}>
+            <Pressable onPress={() => setConfirmLeave(true)} style={{ minHeight: 48, justifyContent: 'center', alignSelf: 'center', paddingHorizontal: 12 }}>
               <AppText weight="semibold" color={colors.danger}>
                 {owner ? t('shared.deleteList') : t('shared.leave')}
               </AppText>
@@ -387,5 +398,29 @@ export function SharedListScreen({ listId }: { listId: string }) {
         <PrimaryButton tone="glass" label={t('cancel')} onPress={() => setConfirmLeave(false)} />
       </Sheet>
     </Aurora>
+  );
+}
+
+function MemberCredit({
+  userId,
+  name,
+  kind,
+  tone,
+}: {
+  userId: string | null;
+  name: string | null;
+  kind: 'added' | 'done';
+  tone?: MemberTone;
+}) {
+  const { t } = useI18n();
+  const { colors } = useTheme();
+  const shown = name?.trim() || t('shared.someone');
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 28, marginTop: 4 }}>
+      <MemberAvatar name={shown} userId={userId || shown} size={22} tone={tone} />
+      <AppText size={13} color={colors.muted} numberOfLines={2} style={{ flex: 1 }}>
+        {t(kind === 'added' ? 'shared.addedBy' : 'shared.doneBy', { name: shown })}
+      </AppText>
+    </View>
   );
 }

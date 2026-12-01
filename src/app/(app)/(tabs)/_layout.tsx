@@ -9,6 +9,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="tasks" />
       <Tabs.Screen name="notes" />
       <Tabs.Screen name="profile" />
+      <Tabs.Screen name="inbox" options={{ href: null }} />
     </Tabs>
   );
 }
