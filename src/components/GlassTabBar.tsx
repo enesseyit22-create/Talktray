@@ -1,6 +1,6 @@
 import { BlurView } from 'expo-blur';
 import { CircleCheck, CircleUser, House, NotebookPen } from 'lucide-react-native';
-import { PixelRatio, Pressable, StyleSheet, View } from 'react-native';
+import { PixelRatio, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useCapture } from '@/capture/CaptureProvider';
@@ -9,7 +9,7 @@ import { AppText } from '@/components/ui/primitives';
 import { useI18n } from '@/i18n';
 import { formatDuration } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
-import { contentClearance, tabBarBlockHeight } from '@/lib/layout';
+import { contentClearance, recordClusterWidth, tabBarBlockHeight } from '@/lib/layout';
 import { useTheme } from '@/theme/ThemeProvider';
 
 const CAPTURE_SIZE = 112;
@@ -38,16 +38,33 @@ type TabBarProps = {
 
 export function GlassTabBar({ state, navigation }: TabBarProps) {
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const { colors, scheme } = useTheme();
   const { t } = useI18n();
   const capture = useCapture();
   const barHeight = tabBarBlockHeight(PixelRatio.getFontScale());
-  const recordRoute = state.routes.find((route) => route.name === 'record');
-  const openRecord = () => {
-    if (!recordRoute) return;
-    haptic('select');
-    const event = navigation.emit({ type: 'tabPress', target: recordRoute.key, canPreventDefault: true });
-    if (state.routes[state.index]?.name !== 'record' && !event.defaultPrevented) navigation.navigate('record');
+  const tabs = state.routes.filter((route) => route.name !== 'record');
+  const mid = Math.ceil(tabs.length / 2);
+  const cluster = recordClusterWidth(Math.max(0, width - 32), CAPTURE_SIZE, Math.max(tabs.length, 1));
+  const columnHeight = CAPTURE_SIZE / 2 + barHeight;
+  const renderTab = (route: TabRoute) => {
+    const index = state.routes.findIndex((item) => item.key === route.key);
+    const focused = state.index === index;
+    const label = t(`tabs.${route.name === 'home' ? 'inbox' : route.name}`);
+    const Icon = ICONS[route.name as keyof typeof ICONS] ?? House;
+    const onPress = () => {
+      haptic('select');
+      const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+      if (!focused && !event.defaultPrevented) navigation.navigate(route.name);
+    };
+    return (
+      <Pressable key={route.key} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.slot}>
+        <Icon color={focused ? colors.tabActive : colors.tab} size={22} strokeWidth={focused ? 2.5 : 2.1} />
+        <AppText size={11} weight="semibold" numberOfLines={1} color={focused ? colors.tabActive : colors.tab} style={styles.label}>
+          {label}
+        </AppText>
+      </Pressable>
+    );
   };
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { bottom: Math.max(insets.bottom, 10) }]}>
@@ -62,51 +79,33 @@ export function GlassTabBar({ state, navigation }: TabBarProps) {
         blurMethod="dimezisBlurViewSdk31Plus"
         style={[styles.bar, { height: barHeight, backgroundColor: colors.glassStrong, borderColor: colors.glassBorder }]}
       >
-        {state.routes.map((route, index) => {
-          const focused = state.index === index;
-          const label = t(`tabs.${route.name === 'home' ? 'inbox' : route.name}`);
-          if (route.name === 'record') {
-            return (
-              <Pressable key={route.key} onPress={openRecord} style={styles.slot} accessibilityRole="button">
-                <View style={styles.recordSpacer} />
-                <AppText
-                  size={11}
-                  weight="semibold"
-                  numberOfLines={1}
-                  color={focused || capture.isRecording ? colors.tabActive : colors.tab}
-                  style={styles.label}
-                >
-                  {capture.isRecording ? formatDuration(capture.durationMillis) : label}
-                </AppText>
-              </Pressable>
-            );
-          }
-          const Icon = ICONS[route.name as keyof typeof ICONS] ?? House;
-          const onPress = () => {
-            haptic('select');
-            const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-            if (!focused && !event.defaultPrevented) navigation.navigate(route.name);
-          };
-          return (
-            <Pressable key={route.key} onPress={onPress} style={styles.slot}>
-              <Icon color={focused ? colors.tabActive : colors.tab} size={22} strokeWidth={focused ? 2.5 : 2.1} />
-              <AppText size={11} weight="semibold" numberOfLines={1} color={focused ? colors.tabActive : colors.tab} style={styles.label}>
-                {label}
-              </AppText>
-            </Pressable>
-          );
-        })}
+        {tabs.slice(0, mid).map(renderTab)}
+        <View pointerEvents="none" style={{ width: cluster }} />
+        {tabs.slice(mid).map(renderTab)}
       </BlurView>
-      <View pointerEvents="box-none" style={styles.captureAnchor}>
+      <View pointerEvents="box-none" style={[styles.captureColumn, { height: columnHeight }]}>
         <RecordOrb
           size={CAPTURE_SIZE}
           variant="logo"
+          touchWidth={cluster}
+          touchHeight={columnHeight}
           recording={capture.isRecording || capture.busy}
           accessibilityLabel={t('tabs.record')}
           onPress={() => void capture.toggle()}
           onHoldStart={() => void capture.start()}
           onHoldEnd={() => void capture.stopAndSubmit()}
         />
+        <View pointerEvents="none" style={[styles.caption, { width: cluster }]}>
+          <AppText
+            size={11}
+            weight="semibold"
+            numberOfLines={1}
+            color={capture.isRecording ? colors.tabActive : colors.tab}
+            style={styles.label}
+          >
+            {capture.isRecording ? formatDuration(capture.durationMillis) : t('tabs.record')}
+          </AppText>
+        </View>
       </View>
     </View>
   );
@@ -122,14 +121,19 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     overflow: 'visible',
   },
-  slot: { flex: 1, alignItems: 'center', gap: 4, minWidth: 0 },
+  slot: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 4, minWidth: 44, minHeight: 48, paddingHorizontal: 2 },
   label: { textAlign: 'center', alignSelf: 'stretch' },
-  recordSpacer: { height: 28 },
-  captureAnchor: {
+  captureColumn: {
     position: 'absolute',
     left: 0,
     right: 0,
     top: -CAPTURE_SIZE / 2,
+    alignItems: 'center',
+  },
+  caption: {
+    position: 'absolute',
+    bottom: 8,
+    alignSelf: 'center',
     alignItems: 'center',
   },
   error: {

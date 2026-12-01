@@ -14,9 +14,11 @@ export function CommandSheet() {
   const ready = actions.filter((action) => action.kind !== 'ambiguous');
 
   const run = async (action: VoiceAction & { kind: 'delete' | 'reschedule' }) => {
-    if (action.kind === 'delete') await app.deleteItem(action.itemId);
-    else await app.updateItem(action.itemId, { dueAt: action.dueAt });
-    setNotice(t('commands.done', { title: action.title }));
+    const saved =
+      action.kind === 'delete'
+        ? await app.deleteItem(action.itemId)
+        : await app.updateItem(action.itemId, { dueAt: action.dueAt }, { immediate: true });
+    if (saved) setNotice(t('commands.done', { title: action.title }));
   };
 
   return (

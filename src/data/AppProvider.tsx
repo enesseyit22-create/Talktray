@@ -14,6 +14,7 @@ import { ACCESS_REFRESH_MS, subscribeAccessChanges } from '@/lib/access-sync';
 import { loadFreeLimits, readFreeLimits, zonedDayStart, zonedMonthStart, type FreeLimits } from '@/lib/free-limits';
 import { timeZoneForRequest } from '@/lib/format';
 import { fetchAllPages } from '@/lib/fetch-all';
+import { completedRetentionDays, isMissingRpc, itemUpdatePayload, restoreFailedWrites, type GiftRead, type StoreRead } from '@/lib/sync-rules';
 import { createId } from '@/lib/id';
 import { isRetryableProcessCode, retryAsync } from '@/lib/retry';
 import { overrideIsActive } from '@/lib/pro-grant';
@@ -109,13 +110,16 @@ type AppValue = {
   dismissRating: () => void;
   discardDraft: () => void;
   toggleComplete: (id: string) => Promise<void>;
-  updateItem: (id: string, patch: Partial<InboxItem>) => Promise<void>;
-  deleteItem: (id: string) => Promise<void>;
+  updateItem: (id: string, patch: Partial<InboxItem>, options?: { immediate?: boolean }) => Promise<boolean>;
+  deleteItem: (id: string) => Promise<boolean>;
   clearSamples: () => Promise<void>;
   simulatePro: () => Promise<void>;
   purchase: (plan: 'monthly' | 'yearly') => Promise<PurchaseResult>;
   restore: () => Promise<RestoreResult>;
   clearBanner: () => void;
+  /** True when the last account load failed and the banner should retry it. */
+  loadFailed: boolean;
+  retryLoad: () => void;
   openSample: (locale: Locale) => Promise<'review' | 'quota' | 'commands'>;
 };
 
@@ -171,6 +175,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [voiceActions, setVoiceActions] = useState<VoiceAction[] | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [entitlement, setEntitlement] = useState<{ storeRead: StoreRead; gift: GiftRead } | null>(null);
   const [askRating, setAskRating] = useState(false);
   const [giftUntil, setGiftUntil] = useState<string | null>(null);
   const [sharedReminders, setSharedReminders] = useState<{ userId: string; items: ReminderSource[] }>({
@@ -208,7 +214,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const email = sessionUser.email ?? '';
       const prefs = await loadPrefs();
       const localePreference = prefs.localePreference;
-      const [{ data: profileRow }, { data: itemRows }, { data: recordingRows }] = await Promise.all([
+      const [profileResult, itemPage, recordingPage] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
         fetchAllPages((from, to) =>
           supabase.from('items').select('*').order('created_at', { ascending: false }).order('id').range(from, to),
@@ -217,6 +223,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
           supabase.from('recordings').select('*').order('created_at', { ascending: false }).order('id').range(from, to),
         ),
       ]);
+      if (itemPage.error || recordingPage.error) {
+        setLoadFailed(true);
+        setBanner(translate(deviceLocale(), 'errors.network'));
+        throw new Error('remote-fetch');
+      }
+      const profileRow = profileResult.data;
+      const itemRows = itemPage.data ?? [];
+      const recordingRows = recordingPage.data ?? [];
       if (typeof profileRow?.blocked_at === 'string' && profileRow.blocked_at) {
         await supabase.auth.signOut();
         setBanner(translate(deviceLocale(), 'errors.blocked'));
@@ -241,10 +255,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       await configurePurchases(userId);
       const store = await loadStoreOffers().catch(() => null);
       const storeIsPro = store?.isPro ?? false;
+      const storeRead: StoreRead = store ? (store.isPro ? 'pro' : 'free') : 'failed';
       storePro.current = storeIsPro;
       const previousGift = giftUserRef.current === userId ? giftUntilRef.current : null;
       giftUserRef.current = userId;
       const grant = await readOwnProOverride(userId);
+      const giftRead: GiftRead = grant.status === 'active' ? 'active' : grant.status === 'inactive' ? 'inactive' : 'unknown';
       if (giftUserRef.current !== userId) return;
       const until = nextGiftUntil(previousGift, grant);
       giftUntilRef.current = until;
@@ -258,8 +274,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }).length;
       flushSync(() => {
         setUser({ id: userId, email, provider: authProvider(sessionUser) });
-        setItems((itemRows ?? []).map(mapItem));
-        setRecordings((recordingRows ?? []).map(mapRecording));
+        setItems(itemRows.map(mapItem));
+        setRecordings(recordingRows.map(mapRecording));
+        setLoadFailed(false);
+        setEntitlement({ storeRead, gift: giftRead });
         setGiftUntil(until);
         setUsage({
           period,
@@ -321,6 +339,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
               provider: authProvider(data.session.user),
             });
             setAppMode('supabase');
+            setLoadFailed(true);
             setBanner(translate(locale, 'errors.network'));
           }
         }
@@ -350,7 +369,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!session?.user) return;
-      loadRemote(session.user).catch(() => undefined);
+      loadRemote(session.user).catch(() => {
+        setLoadFailed(true);
+        setBanner(translate(deviceLocale(), 'errors.network'));
+      });
     });
     return () => {
       active = false;
@@ -462,6 +484,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (mode !== 'supabase') return;
     return onProChange((isPro) => {
+      setEntitlement((current) => ({
+        storeRead: isPro ? 'pro' : 'free',
+        gift: current?.gift ?? 'unknown',
+      }));
       setUsage((current) =>
         current.isPro === isPro ? current : { ...current, isPro, limit: isPro ? recordingLimit(true) : current.limit },
       );
@@ -477,8 +503,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (mode !== 'supabase' || !user) return;
-    const days = usage.isPro ? 30 : 7;
+    if (mode !== 'supabase' || !user || !entitlement) return;
+    const days = completedRetentionDays(entitlement);
+    if (days == null) return;
     const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
     let alive = true;
     void supabase
@@ -493,7 +520,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => {
       alive = false;
     };
-  }, [mode, usage.isPro, user]);
+  }, [entitlement, mode, user]);
 
   const familyReminders = sharedReminders.userId === user?.id ? sharedReminders.items : NO_SHARED_REMINDERS;
 
@@ -581,28 +608,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     localeRef.current = profile.locale;
   }, [profile.locale]);
 
-  const flushWrites = useCallback(async () => {
+  const flushWrites = useCallback(async function flush() {
     if (writeTimer.current) clearTimeout(writeTimer.current);
     writeTimer.current = null;
     const batch = [...pendingWrites.current.values()];
     pendingWrites.current.clear();
+    const failed: InboxItem[] = [];
     for (const updated of batch) {
-      const { error } = await supabase
-        .from('items')
-        .update({
-          type: updated.type,
-          title: updated.title,
-          notes: updated.notes,
-          due_at: updated.dueAt,
-          all_day: updated.allDay,
-          list_name: updated.listName,
-          category: updated.category ?? null,
-          reminder_offsets: updated.reminderOffsets,
-          repeat: updated.dueAt ? updated.repeat ?? null : null,
-          notification_id: updated.notificationId,
-        })
-        .eq('id', updated.id);
-      if (error) setBanner(translate(localeRef.current, 'errors.saveFailed'));
+      const { error } = await supabase.from('items').update(itemUpdatePayload(updated)).eq('id', updated.id);
+      if (error) failed.push(updated);
+    }
+    if (failed.length) {
+      restoreFailedWrites(pendingWrites.current, failed);
+      setBanner(translate(localeRef.current, 'errors.saveFailed'));
+      if (!writeTimer.current) writeTimer.current = setTimeout(() => void flush(), 1500);
     }
   }, []);
 
@@ -636,6 +655,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
       voiceActions,
       clearVoiceActions: () => setVoiceActions(null),
       banner,
+      loadFailed,
+      retryLoad: () => {
+        if (!user) {
+          setLoadFailed(false);
+          setBanner(null);
+          return;
+        }
+        setBanner(null);
+        void loadRemote({ id: user.id, email: user.email, app_metadata: { provider: user.provider } }).catch(() => {
+          setLoadFailed(true);
+          setBanner(translate(profile.locale, 'errors.network'));
+        });
+      },
       askRating,
       dismissRating: () => {
         setAskRating(false);
@@ -768,6 +800,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         giftUntilRef.current = null;
         giftUserRef.current = null;
         setGiftUntil(null);
+        setEntitlement(null);
+        setLoadFailed(false);
         setUser(null);
         setItems([]);
         setRecordings([]);
@@ -790,6 +824,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         giftUntilRef.current = null;
         giftUserRef.current = null;
         setGiftUntil(null);
+        setEntitlement(null);
         setUser(null);
         setItems([]);
         setRecordings([]);
@@ -804,14 +839,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const linkedIds = new Set(linked.map((item) => item.id));
         const nextItems = items.filter((item) => !linkedIds.has(item.id));
         if (mode === 'supabase' && user) {
-          const removedItems = await supabase.from('items').delete().eq('user_id', user.id).not('recording_id', 'is', null);
-          if (removedItems.error) throw removedItems.error;
-          await removeAllAudio(user.id);
-          const { error } = await supabase.from('recordings').delete().eq('user_id', user.id);
-          if (error) {
-            setItems(nextItems);
-            throw error;
+          // Recordings first. Deleting items first would drop tasks if the recording delete then failed.
+          // The foreign key only nulls recording_id, so a later item delete still removes them by id.
+          const removedRecordings = await supabase.from('recordings').delete().eq('user_id', user.id);
+          if (removedRecordings.error) throw removedRecordings.error;
+          if (linkedIds.size) {
+            const removedItems = await supabase.from('items').delete().in('id', [...linkedIds]);
+            if (removedItems.error) {
+              setRecordings([]);
+              throw removedItems.error;
+            }
           }
+          await removeAllAudio(user.id);
         }
         setItems(nextItems);
         setRecordings([]);
@@ -969,6 +1008,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
         if (!reused && input.audioUri) {
           const response = await fetch(input.audioUri);
+          if (!response.ok) throw new Error('AUDIO_NOT_FOUND');
           const bytes = await response.arrayBuffer();
           storagePath = `${user.id}/${recordingId}.m4a`;
           try {
@@ -1260,6 +1300,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         let storagePath: string | null = null;
         if (input.audioUri) {
           const response = await fetch(input.audioUri);
+          if (!response.ok) throw new Error('AUDIO_NOT_FOUND');
           const bytes = await response.arrayBuffer();
           storagePath = `${user.id}/${recordingId}.m4a`;
           const upload = await supabase.storage.from('recordings').upload(storagePath, bytes, {
@@ -1421,22 +1462,34 @@ export function AppProvider({ children }: { children: ReactNode }) {
           const nextItems = [nextItem, ...items.map((item) => (item.id === id ? done : item))];
           setItems(nextItems);
           if (mode === 'supabase' && user) {
-            const updated = await supabase.from('items').update({ completed_at: completedAt }).eq('id', id);
-            const inserted = await supabase.from('items').insert({
-              id: nextItem.id,
-              user_id: user.id,
-              recording_id: nextItem.recordingId,
-              type: nextItem.type,
-              title: nextItem.title,
-              notes: nextItem.notes,
-              due_at: nextItem.dueAt,
-              all_day: nextItem.allDay,
-              list_name: nextItem.listName,
-              category: nextItem.category ?? null,
-              reminder_offsets: nextItem.reminderOffsets,
-              repeat: nextItem.repeat,
+            const rpc = await supabase.rpc('complete_repeating_item', {
+              p_item_id: id,
+              p_completed_at: completedAt,
+              p_next_id: nextItem.id,
+              p_next_due: dueAt,
             });
-            if (updated.error || inserted.error) {
+            let failed = Boolean(rpc.error) && !isMissingRpc(rpc.error);
+            if (rpc.error && isMissingRpc(rpc.error)) {
+              const updated = await supabase.from('items').update({ completed_at: completedAt }).eq('id', id);
+              const inserted = updated.error
+                ? updated
+                : await supabase.from('items').insert({
+                    id: nextItem.id,
+                    user_id: user.id,
+                    recording_id: nextItem.recordingId,
+                    type: nextItem.type,
+                    title: nextItem.title,
+                    notes: nextItem.notes,
+                    due_at: nextItem.dueAt,
+                    all_day: nextItem.allDay,
+                    list_name: nextItem.listName,
+                    category: nextItem.category ?? null,
+                    reminder_offsets: nextItem.reminderOffsets,
+                    repeat: nextItem.repeat,
+                  });
+              failed = Boolean(updated.error || inserted.error);
+            }
+            if (failed) {
               setItems(items);
               setBanner(translate(profile.locale, 'errors.saveFailed'));
             } else {
@@ -1471,7 +1524,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           });
         }
       },
-      updateItem: async (id, patch) => {
+      updateItem: async (id, patch, options) => {
         const nextItems = items.map((item) =>
           item.id === id ? { ...item, ...patch, updatedAt: new Date().toISOString() } : item,
         );
@@ -1481,12 +1534,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
           await requestReminderPermission();
         }
         if (mode === 'supabase' && updated) {
+          if (options?.immediate) {
+            pendingWrites.current.delete(id);
+            const { error } = await supabase.from('items').update(itemUpdatePayload(updated)).eq('id', id);
+            if (error) {
+              setItems(items);
+              setBanner(translate(profile.locale, 'errors.saveFailed'));
+              return false;
+            }
+            return true;
+          }
           pendingWrites.current.set(id, updated);
           if (writeTimer.current) clearTimeout(writeTimer.current);
           writeTimer.current = setTimeout(() => void flushWrites(), 700);
         } else if (user) {
           await snapshotDemo({ items: nextItems });
         }
+        return true;
       },
       deleteItem: async (id) => {
         const nextItems = items.filter((item) => item.id !== id);
@@ -1498,12 +1562,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (error || !data?.length) {
             setItems(items);
             setBanner(translate(profile.locale, 'confirmDelete.failed'));
-            return;
+            return false;
           }
         } else if (user) {
           await snapshotDemo({ items: nextItems });
         }
         await purgeFromDevice(items.filter((item) => item.id === id));
+        return true;
       },
       clearSamples: async () => {
         setItems([]);
@@ -1562,6 +1627,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     askRating,
     voiceActions,
     banner,
+    loadFailed,
     draft,
     flushWrites,
     items,

@@ -57,7 +57,7 @@ Deno.serve(async (req) => {
     const admin = createClient(url, serviceKey);
     const { data: recording, error: recordingError } = await admin
       .from('recordings')
-      .select('id, user_id, storage_path, transcript, duration_ms')
+      .select('id, user_id, storage_path, transcript, duration_ms, status')
       .eq('id', recordingId)
       .maybeSingle();
     if (recordingError || !recording || recording.user_id !== userId) {
@@ -88,8 +88,10 @@ Deno.serve(async (req) => {
     }
     let credit = await reserveCredit(admin, userId, recordingId, isPro, timeZone);
     const replay = credit.state === 'blocked' && credit.reason === 'repeat' && Boolean(recording.transcript);
+    const stuckWithoutTranscript =
+      (recording.status === 'processing' || recording.status === 'failed') && !recording.transcript;
     if (credit.state === 'blocked' && !replay) {
-      if (credit.reason === 'repeat' && recording.status === 'failed') {
+      if (credit.reason === 'repeat' && stuckWithoutTranscript) {
         await admin.from('recording_credits').delete().eq('recording_id', recordingId);
         credit = await reserveCredit(admin, userId, recordingId, isPro, timeZone);
       } else if (credit.reason === 'repeat') {

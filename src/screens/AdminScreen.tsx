@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { RefreshControl, ScrollView, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -57,6 +57,64 @@ type FailedRecording = {
 
 const ITEM_TYPES = ['task', 'reminder', 'event', 'shopping', 'note'] as const;
 const PAGE = 40;
+
+function Fold({
+  title,
+  summary,
+  open = false,
+  children,
+}: {
+  title: string;
+  summary?: string;
+  open?: boolean;
+  children: ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(open);
+  const { colors } = useTheme();
+  return (
+    <View style={{ gap: 10 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        onPress={() => setExpanded((value) => !value)}
+        style={{ minHeight: 48, justifyContent: 'center' }}
+      >
+        <AppText size={18} weight="extrabold">
+          {`${expanded ? '▾' : '▸'} ${title}`}
+        </AppText>
+        {!expanded && summary ? (
+          <AppText size={13} color={colors.muted}>
+            {summary}
+          </AppText>
+        ) : null}
+      </Pressable>
+      {expanded ? children : null}
+    </View>
+  );
+}
+
+function MemberCard({ name, subtitle, children }: { name: string; subtitle: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const { colors } = useTheme();
+  return (
+    <GlassCard style={{ gap: 8 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((value) => !value)}
+        style={{ minHeight: 48, justifyContent: 'center' }}
+      >
+        <AppText weight="bold">{`${open ? '▾' : '▸'} ${name}`}</AppText>
+        {open ? null : (
+          <AppText size={13} color={colors.muted} numberOfLines={2}>
+            {subtitle}
+          </AppText>
+        )}
+      </Pressable>
+      {open ? children : null}
+    </GlassCard>
+  );
+}
 
 export function AdminScreen() {
   const { t, locale } = useI18n();
@@ -355,32 +413,57 @@ export function AdminScreen() {
         {allowed === false ? <EmptyState title={t('admin.denied')} body={t('admin.deniedBody')} /> : null}
         {error && allowed !== false ? <AppText color={colors.danger}>{error}</AppText> : null}
         {stats ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {cards.map(([label, value]) => (
-              <GlassCard key={String(label)} padding={12} style={{ flexGrow: 1, flexBasis: '46%', maxWidth: '100%', minWidth: 0, gap: 2 }}>
-                <AppText size={22} weight="extrabold">
-                  {String(value)}
-                </AppText>
-                <AppText size={12} color={colors.muted}>
-                  {label}
-                </AppText>
-              </GlassCard>
-            ))}
-          </View>
+          <Fold
+            title={t('admin.summary')}
+            open
+            summary={`${stats.users_total} · ${stats.pro_active} · ${stats.recordings_total}`}
+          >
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {[
+                [t('admin.users'), stats.users_total],
+                [t('admin.pro'), stats.pro_active],
+                [t('admin.recordings'), stats.recordings_total],
+              ].map(([label, value]) => (
+                <GlassCard key={String(label)} padding={12} style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                  <AppText size={22} weight="extrabold">
+                    {String(value)}
+                  </AppText>
+                  <AppText size={12} color={colors.muted}>
+                    {label}
+                  </AppText>
+                </GlassCard>
+              ))}
+            </View>
+          </Fold>
         ) : null}
         {stats ? (
-          <GlassCard style={{ gap: 6 }}>
-            <AppText weight="bold">{t('admin.items')}</AppText>
-            {ITEM_TYPES.map((type) => (
-              <View key={type} style={{ flexDirection: 'row', justifyContent: 'space-between', minHeight: 28 }}>
-                <AppText color={colors.muted}>{t(`types.${type}`)}</AppText>
-                <AppText weight="semibold">{String(stats.items_by_type?.[type] ?? 0)}</AppText>
-              </View>
-            ))}
-          </GlassCard>
+          <Fold title={t('admin.stats')} summary={t('admin.items')}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {cards.map(([label, value]) => (
+                <GlassCard key={String(label)} padding={12} style={{ flexGrow: 1, flexBasis: '46%', maxWidth: '100%', minWidth: 0, gap: 2 }}>
+                  <AppText size={22} weight="extrabold">
+                    {String(value)}
+                  </AppText>
+                  <AppText size={12} color={colors.muted}>
+                    {label}
+                  </AppText>
+                </GlassCard>
+              ))}
+            </View>
+            <GlassCard style={{ gap: 6 }}>
+              <AppText weight="bold">{t('admin.items')}</AppText>
+              {ITEM_TYPES.map((type) => (
+                <View key={type} style={{ flexDirection: 'row', justifyContent: 'space-between', minHeight: 28 }}>
+                  <AppText color={colors.muted}>{t(`types.${type}`)}</AppText>
+                  <AppText weight="semibold">{String(stats.items_by_type?.[type] ?? 0)}</AppText>
+                </View>
+              ))}
+            </GlassCard>
+          </Fold>
         ) : null}
         {allowed ? (
           <>
+            <Fold title={t('admin.limitsTitle')} summary={t('admin.limitsHint')}>
             <GlassCard style={{ gap: 10 }}>
               <AppText size={18} weight="extrabold">
                 {t('admin.limitsTitle')}
@@ -422,6 +505,8 @@ export function AdminScreen() {
                 }}
               />
             </GlassCard>
+            </Fold>
+            <Fold title={`${t('admin.live')} · ${activeUsers.length}`} summary={t('admin.pro')}>
             <AppText size={18} weight="extrabold">
               {t('admin.live')} · {activeUsers.length}
             </AppText>
@@ -452,6 +537,8 @@ export function AdminScreen() {
                 </GlassCard>
               );
             })}
+            </Fold>
+            <Fold title={t('admin.members')} summary={t('admin.recentUsers')}>
             <AppText size={18} weight="extrabold">
               {t('admin.recentUsers')}
             </AppText>
@@ -470,13 +557,13 @@ export function AdminScreen() {
             {users.length === 0 ? <EmptyState title={t('admin.emptyUsers')} body={t('admin.emptyUsersBody')} /> : null}
             {users.map((user) => {
               const access = describe(user);
+              const subtitle = [user.username ? `@${user.username}` : null, user.locale, t('admin.recordingsCount', { count: user.recording_count })]
+                .filter(Boolean)
+                .join(' · ');
               return (
-                <GlassCard key={user.id} style={{ gap: 2 }}>
-                  <AppText weight="bold">{personName(user)}</AppText>
+                <MemberCard key={user.id} name={personName(user)} subtitle={subtitle}>
                   <AppText size={13} color={colors.muted}>
-                    {[user.username ? `@${user.username}` : null, user.locale, t('admin.recordingsCount', { count: user.recording_count })]
-                      .filter(Boolean)
-                      .join(' · ')}
+                    {subtitle}
                   </AppText>
                   <AppText size={12} color={colors.muted}>
                     {t('admin.lastActive')}: {stamp(user.last_activity || user.created_at)}
@@ -515,7 +602,7 @@ export function AdminScreen() {
                       <PrimaryButton tone="glass" label={t('cancel')} onPress={() => setConfirmDelete(null)} />
                     </View>
                   ) : null}
-                </GlassCard>
+                </MemberCard>
               );
             })}
             {hasMore ? (
@@ -525,6 +612,8 @@ export function AdminScreen() {
                 onPress={() => void load(query, offset + PAGE, false)}
               />
             ) : null}
+            </Fold>
+            <Fold title={t('admin.failed')} summary={String(failures.length)}>
             <AppText size={18} weight="extrabold">
               {t('admin.failed')}
             </AppText>
@@ -540,10 +629,12 @@ export function AdminScreen() {
                 </AppText>
               </GlassCard>
             ))}
+            </Fold>
           </>
         ) : null}
         {allowed ? (
           <>
+            <Fold title={t('admin.families')} summary={String(families.length)}>
             <AppText size={18} weight="extrabold">
               {t('admin.families')}
             </AppText>
@@ -556,6 +647,8 @@ export function AdminScreen() {
                 </AppText>
               </GlassCard>
             ))}
+            </Fold>
+            <Fold title={t('admin.pushTitle')}>
             <GlassCard style={{ gap: 10 }}>
               <AppText size={18} weight="extrabold">
                 {t('admin.pushTitle')}
@@ -601,6 +694,7 @@ export function AdminScreen() {
                 onPress={() => void sendPush()}
               />
             </GlassCard>
+            </Fold>
           </>
         ) : null}
         <PrimaryButton tone="glass" label={t('admin.back')} onPress={() => router.back()} />

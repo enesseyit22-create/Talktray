@@ -117,7 +117,7 @@ export function ReviewScreen() {
           <View style={{ gap: 8 }}>
             <PrimaryButton label={t('review.recordAgain')} onPress={() => {
               app.discardDraft();
-              router.replace('/record');
+              router.replace('/home');
             }} />
             <PrimaryButton tone="glass" label={t('review.reparse')} onPress={app.reparseDraft} disabled={!draft.transcript.trim()} />
             <PrimaryButton tone="glass" label={t('review.add')} onPress={app.addDraftItem} />

@@ -1,11 +1,12 @@
 import { Bell, ChevronRight, Share2, Users } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Pressable, ScrollView, Share, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Aurora } from '@/components/Aurora';
+import { CaptureTools } from '@/components/CaptureTools';
 import { Logo } from '@/components/Brand';
 import { tabBarClearance } from '@/components/GlassTabBar';
 import { ItemCard } from '@/components/ItemCard';
@@ -20,6 +21,7 @@ import { useApp } from '@/data/AppProvider';
 import type { InboxItem } from '@/domain/types';
 import { errorText } from '@/lib/errors';
 import { greetingKey, isOverdue, recordingClock } from '@/lib/format';
+import { consumeAutoRecord, onAutoRecord } from '@/lib/record-signal';
 import { searchItems, searchRecordings } from '@/lib/search';
 import { useNow } from '@/lib/useNow';
 import { useRecordingPlayback } from '@/playback/useRecordingPlayback';
@@ -40,9 +42,11 @@ export function InboxScreen() {
   const undo = useUndoDelete({ deleteItem, deleteRecording });
   const [familyList, setFamilyList] = useState<SharedList | null>(null);
   const capture = useCapture();
+  const { start } = capture;
   const playback = useRecordingPlayback();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ item?: string | string[] }>();
+  const params = useLocalSearchParams<{ item?: string | string[]; autostart?: string | string[] }>();
+  const autostart = Array.isArray(params.autostart) ? params.autostart[0] : params.autostart;
   const linkedId = Array.isArray(params.item) ? params.item[0] : params.item;
   const [filter, setFilter] = useState<Filter>('today');
   const [category, setCategory] = useState<Category | 'all'>('all');
@@ -94,6 +98,23 @@ export function InboxScreen() {
   const streak = streakCount(shownItems.map((item) => item.completedAt), now, profile.timezone);
   const milestone = streakMilestone(streak);
   const week = summarizeWeek(items, recordings, now, profile.timezone);
+  useEffect(() => {
+    const stop = onAutoRecord(() => {
+      if (consumeAutoRecord()) void start();
+    });
+    return () => {
+      stop();
+    };
+  }, [start]);
+  useFocusEffect(
+    useCallback(() => {
+      const linked = autostart === '1';
+      const pending = consumeAutoRecord();
+      if (!linked && !pending) return;
+      if (linked) router.setParams({ autostart: '' });
+      void start();
+    }, [autostart, start]),
+  );
   useEffect(() => {
     const key = `talktray.week.${localWeekKey(now, profile.timezone)}`;
     void AsyncStorage.getItem(key).then((value) => setWeekOpen(value !== '1' && (week.done > 0 || week.recordings > 0)));
@@ -168,6 +189,7 @@ export function InboxScreen() {
             onHoldEnd={() => void capture.stopAndSubmit()}
           />
         </View>
+        <CaptureTools />
         <SearchBar value={query} onChangeText={setQuery} />
         {searching ? null : (
           <>

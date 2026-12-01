@@ -9,13 +9,13 @@ const HOLD_MS = 2000;
 type Pending = {
   itemIds: string[];
   recordingIds: string[];
-  commit: () => Promise<void>;
+  commit: () => Promise<unknown>;
 };
 
 /** Hides rows immediately and commits the delete after a short undo window. */
 export function useUndoDelete(remove: {
-  deleteItem: (id: string) => Promise<void>;
-  deleteRecording?: (id: string) => Promise<void>;
+  deleteItem: (id: string) => Promise<unknown>;
+  deleteRecording?: (id: string) => Promise<unknown>;
 }) {
   const [pending, setPending] = useState<Pending | null>(null);
   const [visible, setVisible] = useState(false);
@@ -32,7 +32,7 @@ export function useUndoDelete(remove: {
     if (current) void current.commit();
   };
 
-  const arm = (next: Omit<Pending, 'commit'> & { commit: () => Promise<void> }) => {
+  const arm = (next: Omit<Pending, 'commit'> & { commit: () => Promise<unknown> }) => {
     if (pendingRef.current) {
       const previous = pendingRef.current;
       pendingRef.current = null;
@@ -116,7 +116,7 @@ export function UndoToast({
           <Pressable
             onPress={onUndo}
             hitSlop={8}
-            style={{ minHeight: 36, justifyContent: 'center' }}
+            style={{ minWidth: 48, minHeight: 48, justifyContent: 'center', paddingHorizontal: 4 }}
           >
             <AppText color="#F5C16C" weight="bold">
               {t('toast.undo')}
