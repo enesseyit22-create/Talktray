@@ -1,4 +1,4 @@
-import { Bell, ChevronLeft, ChevronRight, Share2, Users } from 'lucide-react-native';
+import { Bell, ChevronRight, Users } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Pressable, ScrollView, Share, View } from 'react-native';
@@ -28,6 +28,7 @@ import { useRecordingPlayback } from '@/playback/useRecordingPlayback';
 import { useI18n } from '@/i18n';
 import { formatInviteCode, inviteLink, loadSharedLists, type SharedList } from '@/services/shared-lists';
 import { useTheme } from '@/theme/ThemeProvider';
+import { todayTasks } from '@/lib/home-summary';
 import { deviceTimeZone, isSameZonedDay } from '../../shared/parse/time';
 import { localWeekKey, summarizeWeek } from '@/lib/week-summary';
 import { streakCount, streakMilestone } from '@/lib/streak';
@@ -79,7 +80,7 @@ export function InboxScreen() {
     filter === 'overdue'
       ? overdue
       : filter === 'today'
-        ? visible.filter((item) => !isOverdue(item, now, profile.timezone)).slice(0, 3)
+        ? visible.filter((item) => !isOverdue(item, now, profile.timezone))
         : filter === 'all'
           ? visible.filter((item) => !isOverdue(item, now, profile.timezone))
           : [...visible].sort(
@@ -95,6 +96,7 @@ export function InboxScreen() {
     (item) => item.type === 'note' && isSameZonedDay(new Date(item.createdAt), now, profile.timezone),
   ).length;
   const greeting = t(`greet.${greetingKey(now, deviceTimeZone())}`);
+  const todayCount = todayTasks(shownItems, now, profile.timezone).length;
   const streak = streakCount(shownItems.map((item) => item.completedAt), now, profile.timezone);
   const milestone = streakMilestone(streak);
   const week = summarizeWeek(items, recordings, now, profile.timezone);
@@ -147,24 +149,15 @@ export function InboxScreen() {
   };
   return (
     <Aurora>
-      <ScrollView contentContainerStyle={{ padding: 20, paddingTop: Math.max(insets.top, 16) + 8, paddingBottom: tabBarClearance(insets.bottom), gap: 16 }}>
-        <Pressable
-          onPress={() => router.navigate('/home')}
-          accessibilityRole="button"
-          accessibilityLabel={t('tabs.home')}
-          style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 2 }}
-        >
-          <ChevronLeft color={colors.muted} size={20} />
-          <AppText color={colors.muted}>{t('tabs.home')}</AppText>
-        </Pressable>
+      <ScrollView contentContainerStyle={{ padding: 20, paddingTop: Math.max(insets.top, 16) + 8, paddingBottom: tabBarClearance(insets.bottom) + 120, gap: 20 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <Logo animated />
           <Pressable
             onPress={() => setBell(true)}
             style={{
-              width: 44,
-              height: 44,
-              borderRadius: 22,
+              width: 48,
+              height: 48,
+              borderRadius: 24,
               backgroundColor: colors.glassStrong,
               alignItems: 'center',
               justifyContent: 'center',
@@ -183,7 +176,7 @@ export function InboxScreen() {
             {profile.displayName ? t('greet.hello', { greeting, name: profile.displayName }) : greeting}
           </AppText>
           <AppText color={colors.muted}>{t('greet.subtitle')}</AppText>
-          <Pressable accessibilityRole="button" accessibilityLabel={t('stats.streak', { count: streak })} onPress={() => router.push('/stats')} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('stats.streak', { count: streak })} onPress={() => router.push('/stats')} style={{ minHeight: 48, justifyContent: 'center' }}>
             <AppText weight="bold">{t('stats.streak', { count: streak })}{milestone ? ` · ${t('stats.milestone', { count: milestone })}` : ''}</AppText>
           </Pressable>
         </View>
@@ -198,34 +191,73 @@ export function InboxScreen() {
             onHoldEnd={() => void capture.stopAndSubmit()}
           />
         </View>
+        <Pressable
+          onPress={() => setFilter('today')}
+          accessibilityRole="button"
+          style={{ minHeight: 48, justifyContent: 'center', marginTop: -8 }}
+        >
+          <AppText size={15} weight="semibold" color={colors.muted}>
+            {todayCount ? t('home.todayCount', { count: todayCount }) : t('home.todayEmpty')}
+            {overdue.length ? (
+              <AppText size={15} weight="semibold" color={colors.danger}>
+                {` · ${t('home.overdueCount', { count: overdue.length })}`}
+              </AppText>
+            ) : null}
+          </AppText>
+        </Pressable>
         <CaptureTools />
         <SearchBar value={query} onChangeText={setQuery} />
         {searching ? null : (
           <>
-          <GlassCard onPress={() => router.push('/lists')} padding={14}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <Users color={colors.primary} size={18} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <AppText weight="bold">{t('home.familyTitle')}</AppText>
+          <GlassCard padding={16} style={{ gap: 12 }}>
+            <Pressable
+              onPress={() => router.push('/lists')}
+              accessibilityRole="button"
+              accessibilityLabel={familyList?.name || t('home.familyTitle')}
+              style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12 }}
+            >
+              <View
+                style={{
+                  width: 48,
+                  height: 48,
+                  borderRadius: 16,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: colors.task.tile,
+                }}
+              >
+                <Users color={colors.primary} size={20} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                <AppText weight="bold" size={17} numberOfLines={1}>
+                  {familyList?.name || t('home.familyTitle')}
+                </AppText>
                 <AppText size={13} color={colors.muted} numberOfLines={2}>
                   {t('home.familyBody')}
                 </AppText>
               </View>
+              <ChevronRight color={colors.soft} size={18} />
+            </Pressable>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               {familyList ? (
-                <AppText size={12} weight="bold" color={colors.primary}>
-                  {formatInviteCode(familyList.inviteCode).slice(0, 4)}
-                </AppText>
+                <View
+                  style={{
+                    minHeight: 48,
+                    paddingHorizontal: 14,
+                    borderRadius: 999,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: colors.task.tile,
+                  }}
+                >
+                  <AppText weight="bold" color={colors.primary}>
+                    {formatInviteCode(familyList.inviteCode).slice(0, 4)}
+                  </AppText>
+                </View>
               ) : null}
-              <Pressable
-                onPress={shareFamily}
-                accessibilityRole="button"
-                accessibilityLabel={t('home.familyShare')}
-                hitSlop={8}
-                style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
-              >
-                <Share2 color={colors.primary} size={18} />
-              </Pressable>
-              <ChevronRight color={colors.soft} size={16} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <PrimaryButton tone="glass" label={t('home.familyShare')} onPress={shareFamily} />
+              </View>
             </View>
           </GlassCard>
           {weekOpen ? (
@@ -331,7 +363,7 @@ export function InboxScreen() {
                 <AppText weight="bold" size={18} color={colors.danger}>
                   {t('overdue.section')}
                 </AppText>
-                <Pressable onPress={() => setConfirm({ kind: 'overdue' })} style={{ minHeight: 44, justifyContent: 'center' }}>
+                <Pressable onPress={() => setConfirm({ kind: 'overdue' })} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 4 }}>
                   <AppText size={13} weight="semibold" color={colors.danger}>
                     {t('history.pastClear')}
                   </AppText>
@@ -389,7 +421,7 @@ export function InboxScreen() {
               {t('home.recent')}
             </AppText>
             {recordings.length ? (
-              <Pressable onPress={() => setConfirm({ kind: 'recordings' })} style={{ minHeight: 44, justifyContent: 'center' }}>
+              <Pressable onPress={() => setConfirm({ kind: 'recordings' })} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 4 }}>
                 <AppText size={13} weight="semibold" color={colors.danger}>
                   {t('history.clear')}
                 </AppText>
@@ -506,7 +538,7 @@ export function InboxScreen() {
           <ItemCard key={item.id} item={item} timeZone={profile.timezone} onDelete={() => setConfirm({ kind: 'item', id: item.id })} />
         ))}
       </Sheet>
-      <UndoToast visible={undo.visible} bottom={tabBarClearance(insets.bottom) - 8} onUndo={undo.undo} onDismiss={undo.dismiss} />
+      <UndoToast visible={undo.visible} bottom={tabBarClearance(insets.bottom) + 64} onUndo={undo.undo} onDismiss={undo.dismiss} />
     </Aurora>
   );
 }
