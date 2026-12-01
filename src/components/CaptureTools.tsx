@@ -3,6 +3,8 @@ import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
 import { useCapture } from '@/capture/CaptureProvider';
+import { useProcessingStage } from '@/capture/useProcessingStage';
+import { ProcessingCard } from '@/components/ProcessingCard';
 import { AppText, Field, GlassCard, PrimaryButton } from '@/components/ui/primitives';
 import { useApp } from '@/data/AppProvider';
 import { useI18n } from '@/i18n';
@@ -22,6 +24,8 @@ export function CaptureTools() {
   const [showType, setShowType] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const sortingVoice = capture.busy && !capture.isRecording;
+  const stage = useProcessingStage(sortingVoice || busy, sortingVoice ? 'voice' : 'text');
   const seen = recordings.filter((recording) => recording.status !== 'failed').length;
 
   const afterThought = useCallback(
@@ -67,15 +71,18 @@ export function CaptureTools() {
 
   return (
     <View style={{ gap: 10 }}>
-      <AppText color={colors.muted} style={{ textAlign: 'center' }}>
-        {capture.isRecording ? t('record.recording') : t('record.hint')}
-      </AppText>
+      {stage ? (
+        <ProcessingCard title={t(`record.${stage}`)} body={t('record.pendingBody')} />
+      ) : (
+        <AppText color={colors.muted} style={{ textAlign: 'center' }}>
+          {capture.isRecording ? t('record.recording') : t('record.hint')}
+        </AppText>
+      )}
       <GlassCard>
         <AppText weight="semibold" color={colors.primary}>
           {allowance}
         </AppText>
       </GlassCard>
-      {busy || capture.busy ? <AppText color={colors.muted}>{t('record.processing')}</AppText> : null}
       {error || capture.error ? <AppText color={colors.danger}>{error || capture.error}</AppText> : null}
       {capture.pending ? (
         <PrimaryButton label={t('record.retryKept')} onPress={() => void capture.retryPending()} loading={capture.busy} />

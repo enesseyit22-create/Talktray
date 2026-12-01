@@ -7,12 +7,17 @@ export function isRetryableStatus(status: number): boolean {
   return status === 408 || status === 429 || status >= 500;
 }
 
-/** Empty and provider failures can be tried again. Quota and auth cannot. */
+/** Network, timeouts, and server errors can be tried again. A bad take or a 4xx cannot. */
 export function isRetryableProcessCode(code: string): boolean {
   if (!code) return true;
   if (code === 'QUOTA_EXCEEDED' || code === 'quota_exceeded') return false;
   if (code === 'UNAUTHENTICATED' || code === 'RECORDING_REQUIRED' || code === 'RECORDING_NOT_FOUND') return false;
-  if (code === 'ALREADY_PROCESSED') return false;
+  if (code === 'ALREADY_PROCESSED' || code === 'BLOCKED') return false;
+  if (code === 'STT_EMPTY' || code === 'AUDIO_NOT_FOUND' || code === 'MISSING_PROVIDER_KEY' || code === 'MISSING_LLM_KEY') return false;
+  if (code === 'STT_TIMEOUT' || code === 'CREDITS_UNAVAILABLE') return true;
+  const http = /^(?:STT|LLM|SUMMARY)_(\d+)$/.exec(code);
+  if (http) return isRetryableStatus(Number(http[1]));
+  if (code.startsWith('STT_') || code.startsWith('LLM_') || code.startsWith('SUMMARY_')) return false;
   return true;
 }
 

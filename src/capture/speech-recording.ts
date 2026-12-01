@@ -1,14 +1,15 @@
 /**
  * Speech settings for expo-audio. JS only — the installed recorder already
- * accepts these fields. Mono 16 kHz AAC at 32 kbps.
+ * accepts these fields. Mono 16 kHz AAC at 64 kbps.
  *
  * HIGH_QUALITY is stereo 44.1 kHz at 128 kbps (~960 KB per minute).
- * This is about 240 KB per minute, which is what Whisper resamples to anyway.
+ * 64 kbps mono is about 480 KB per minute. Whisper still resamples to 16 kHz,
+ * but 32 kbps AAC smears Turkish consonants (ç, ş, ğ) before that resample.
  * Android stays on AAC in an m4a container. The LOW_QUALITY preset is 3gp AMR,
  * which the transcription endpoint rejects.
  */
 export const HIGH_QUALITY_BIT_RATE = 128_000;
-export const SPEECH_BIT_RATE = 32_000;
+export const SPEECH_BIT_RATE = 64_000;
 export const SPEECH_SAMPLE_RATE = 16_000;
 export const SPEECH_CHANNELS = 1;
 

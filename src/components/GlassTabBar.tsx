@@ -4,6 +4,7 @@ import { PixelRatio, Pressable, StyleSheet, useWindowDimensions, View } from 're
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useCapture } from '@/capture/CaptureProvider';
+import { useProcessingStage } from '@/capture/useProcessingStage';
 import { RecordOrb } from '@/components/RecordOrb';
 import { AppText } from '@/components/ui/primitives';
 import { useI18n } from '@/i18n';
@@ -42,6 +43,7 @@ export function GlassTabBar({ state, navigation }: TabBarProps) {
   const { colors, scheme } = useTheme();
   const { t } = useI18n();
   const capture = useCapture();
+  const stage = useProcessingStage(capture.busy && !capture.isRecording);
   const barHeight = tabBarBlockHeight(PixelRatio.getFontScale());
   const tabs = state.routes.filter((route) => route.name !== 'record');
   const mid = Math.ceil(tabs.length / 2);
@@ -89,7 +91,8 @@ export function GlassTabBar({ state, navigation }: TabBarProps) {
           variant="logo"
           touchWidth={cluster}
           touchHeight={columnHeight}
-          recording={capture.isRecording || capture.busy}
+          recording={capture.isRecording}
+          processing={capture.busy && !capture.isRecording}
           accessibilityLabel={t('tabs.record')}
           onPress={() => void capture.toggle()}
           onHoldStart={() => void capture.start()}
@@ -103,7 +106,7 @@ export function GlassTabBar({ state, navigation }: TabBarProps) {
             color={capture.isRecording ? colors.tabActive : colors.tab}
             style={styles.label}
           >
-            {capture.isRecording ? formatDuration(capture.durationMillis) : t('tabs.record')}
+            {capture.isRecording ? formatDuration(capture.durationMillis) : stage ? t(`record.${stage}`) : t('tabs.record')}
           </AppText>
         </View>
       </View>

@@ -17,6 +17,7 @@ import mark from '../../assets/brand/logo-1024.png';
 export function RecordOrb({
   size = 188,
   recording = false,
+  processing = false,
   label,
   variant = 'mic',
   accessibilityLabel = 'Record',
@@ -29,6 +30,8 @@ export function RecordOrb({
 }: {
   size?: number;
   recording?: boolean;
+  /** Softer pulse while a take is being sorted. Does not show the recording bars. */
+  processing?: boolean;
   label?: string;
   variant?: 'mic' | 'logo';
   accessibilityLabel?: string;
@@ -43,22 +46,30 @@ export function RecordOrb({
 }) {
   const { colors, scheme } = useTheme();
   const pulse = useSharedValue(0);
+  const mode = useSharedValue(0);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
 
   useEffect(() => {
-    pulse.value = recording
-      ? withRepeat(withTiming(1, { duration: 1400, easing: Easing.out(Easing.quad) }), -1, false)
-      : withTiming(0, { duration: 240 });
-  }, [pulse, recording]);
+    mode.value = recording ? 1 : processing ? 2 : 0;
+    if (recording) {
+      pulse.value = withRepeat(withTiming(1, { duration: 1400, easing: Easing.out(Easing.quad) }), -1, false);
+      return;
+    }
+    if (processing) {
+      pulse.value = withRepeat(withTiming(1, { duration: 1600, easing: Easing.inOut(Easing.quad) }), -1, true);
+      return;
+    }
+    pulse.value = withTiming(0, { duration: 240 });
+  }, [mode, processing, pulse, recording]);
 
   const ring = useAnimatedStyle(() => ({
-    transform: [{ scale: 1 + pulse.value * 0.16 }],
-    opacity: recording ? 0.55 * (1 - pulse.value) : 0.35,
+    transform: [{ scale: 1 + pulse.value * (mode.value === 1 ? 0.16 : 0.08) }],
+    opacity: mode.value === 1 ? 0.55 * (1 - pulse.value) : mode.value === 2 ? 0.28 + pulse.value * 0.2 : 0.35,
   }));
   const ringTwo = useAnimatedStyle(() => ({
-    transform: [{ scale: 1 + pulse.value * 0.28 }],
-    opacity: recording ? 0.28 * (1 - pulse.value) : 0.18,
+    transform: [{ scale: 1 + pulse.value * (mode.value === 1 ? 0.28 : 0.14) }],
+    opacity: mode.value === 1 ? 0.28 * (1 - pulse.value) : mode.value === 2 ? 0.12 + pulse.value * 0.12 : 0.18,
   }));
 
   const pad = typeof hitSlop === 'number' ? { top: hitSlop, right: hitSlop, bottom: hitSlop, left: hitSlop } : { top: 0, right: 0, bottom: 0, left: 0, ...hitSlop };
