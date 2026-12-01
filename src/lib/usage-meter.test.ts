@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { factsFromRpc, giftUntilFromRpc, nextMonthReset, usageMeter, usageProgress } from './usage-meter';
+import { factsFromRecordings, factsFromRpc, giftUntilFromRpc, nextMonthReset, resetsAtFromRpc, usageMeter, usageProgress } from './usage-meter';
 
 const base = {
   completedEver: 1,
@@ -49,8 +49,29 @@ describe('usageMeter', () => {
     expect(giftUntilFromRpc({ completed_ever: 1 })).toBeUndefined();
   });
 
-  it('resets at the next month in the user zone', () => {
+  it('resets at the next month in the user zone when the account date is unknown', () => {
     const reset = nextMonthReset(new Date('2026-11-11T12:00:00.000Z'), 'Europe/Istanbul');
     expect(reset.toISOString()).toBe('2026-11-30T21:00:00.000Z');
+  });
+
+  it('renews on the signup day and ignores earlier recordings in the calendar month', () => {
+    const anchor = new Date('2026-01-25T00:00:00.000Z');
+    const now = new Date('2026-02-10T00:00:00.000Z');
+    expect(nextMonthReset(now, 'UTC', anchor).toISOString()).toBe('2026-02-25T00:00:00.000Z');
+    const facts = factsFromRecordings(
+      [
+        { status: 'ready', createdAt: '2026-02-01T00:00:00.000Z' },
+        { status: 'ready', createdAt: '2026-01-20T00:00:00.000Z' },
+        { status: 'failed', createdAt: '2026-02-02T00:00:00.000Z' },
+      ],
+      'UTC',
+      { free_recordings_per_month: 25 },
+      now,
+      anchor,
+    );
+    expect(facts.completedMonth).toBe(1);
+    expect(facts.completedEver).toBe(2);
+    expect(resetsAtFromRpc({ resets_at: '2026-02-25T00:00:00.000Z' })).toBe('2026-02-25T00:00:00.000Z');
+    expect(resetsAtFromRpc({ completed_ever: 1 })).toBeNull();
   });
 });

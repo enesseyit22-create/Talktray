@@ -192,7 +192,7 @@ Deno.serve(async (req) => {
     if (!isPro) items = items.map((item) => ({ ...item, repeat: null }));
 
     await admin.from('recordings').update({ status: 'ready', transcript, language }).eq('id', recordingId);
-    const monthCount = await countCreditsSince(admin, userId, windowStart(serverNow, timeZone, 'month'));
+    const monthCount = await countCreditsSince(admin, userId, await creditPeriodStart(admin, userId, timeZone, isPro));
     return json({
       transcript,
       language,
@@ -275,6 +275,25 @@ function windowStart(now: Date, timeZone: string, kind: 'day' | 'month'): string
     { year: parts.year, month: parts.month, day: kind === 'month' ? 1 : parts.day, hour: 0, minute: 0 },
     timeZone,
   ).toISOString();
+}
+
+/** Signup or premium anniversary. Falls back to the calendar month if the migration is not applied yet. */
+async function creditPeriodStart(
+  admin: ReturnType<typeof createClient>,
+  userId: string,
+  timeZone: string,
+  isPro: boolean,
+): Promise<string> {
+  const { data, error } = await admin.rpc('usage_period_start', {
+    p_user_id: userId,
+    p_time_zone: timeZone,
+    p_is_pro: isPro,
+  });
+  if (!error && (typeof data === 'string' || data instanceof Date)) {
+    const parsed = new Date(data);
+    if (!Number.isNaN(parsed.getTime())) return parsed.toISOString();
+  }
+  return windowStart(new Date(), timeZone, 'month');
 }
 
 /**
