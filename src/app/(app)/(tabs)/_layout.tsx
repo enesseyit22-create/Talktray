@@ -7,7 +7,6 @@ export default function TabsLayout() {
     <Tabs tabBar={(props) => <GlassTabBar {...props} />} screenOptions={{ headerShown: false }}>
       <Tabs.Screen name="home" />
       <Tabs.Screen name="tasks" />
-      <Tabs.Screen name="record" />
       <Tabs.Screen name="notes" />
       <Tabs.Screen name="profile" />
     </Tabs>

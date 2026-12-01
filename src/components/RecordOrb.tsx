@@ -1,6 +1,6 @@
 import { AudioLines, Mic } from 'lucide-react-native';
 import { useEffect, useRef } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View, type Insets } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -20,6 +20,9 @@ export function RecordOrb({
   label,
   variant = 'mic',
   accessibilityLabel = 'Record',
+  hitSlop = 0,
+  touchWidth,
+  touchHeight,
   onPress,
   onHoldStart,
   onHoldEnd,
@@ -29,6 +32,11 @@ export function RecordOrb({
   label?: string;
   variant?: 'mic' | 'logo';
   accessibilityLabel?: string;
+  /** Extra touch padding around the visual. The artwork stays the same size. */
+  hitSlop?: number | Insets;
+  /** Explicit touch box. Wider than `size` extends to the sides; taller extends below the artwork. */
+  touchWidth?: number;
+  touchHeight?: number;
   onPress?: () => void;
   onHoldStart?: () => void;
   onHoldEnd?: () => void;
@@ -53,11 +61,27 @@ export function RecordOrb({
     opacity: recording ? 0.28 * (1 - pulse.value) : 0.18,
   }));
 
+  const pad = typeof hitSlop === 'number' ? { top: hitSlop, right: hitSlop, bottom: hitSlop, left: hitSlop } : { top: 0, right: 0, bottom: 0, left: 0, ...hitSlop };
+  const explicit = touchWidth != null || touchHeight != null;
+  const boxW = explicit ? (touchWidth ?? size) : size + pad.left + pad.right;
+  const boxH = explicit ? (touchHeight ?? size) : size + pad.top + pad.bottom;
+  const core = size * (variant === 'logo' ? 0.78 : 0.62);
+
   return (
-    <View pointerEvents="box-none" style={{ alignItems: 'center', gap: 10 }}>
-      <View pointerEvents="box-none" style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+    <View pointerEvents="box-none" style={{ width: boxW, height: boxH, alignItems: 'center' }}>
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          top: explicit ? 0 : pad.top,
+          left: (boxW - size) / 2,
+          width: size,
+          height: size,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
         <Animated.View
-          pointerEvents="none"
           style={[
             styles.ring,
             ringTwo,
@@ -65,7 +89,6 @@ export function RecordOrb({
           ]}
         />
         <Animated.View
-          pointerEvents="none"
           style={[
             styles.ring,
             ring,
@@ -76,39 +99,12 @@ export function RecordOrb({
             },
           ]}
         />
-        <Pressable
-          onPressIn={() => {
-            held.current = false;
-            holdTimer.current = setTimeout(() => {
-              held.current = true;
-              haptic('medium');
-              onHoldStart?.();
-            }, 280);
-          }}
-          onPressOut={() => {
-            if (holdTimer.current) clearTimeout(holdTimer.current);
-            if (held.current) {
-              haptic('success');
-              onHoldEnd?.();
-            }
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={accessibilityLabel}
-          accessibilityState={{ selected: recording }}
-          testID="record-orb"
-          onPress={() => {
-            if (held.current) {
-              held.current = false;
-              return;
-            }
-            haptic(recording ? 'medium' : 'light');
-            onPress?.();
-          }}
+        <View
           style={[
             styles.core,
             {
-              width: size * (variant === 'logo' ? 0.78 : 0.62),
-              height: size * (variant === 'logo' ? 0.78 : 0.62),
+              width: core,
+              height: core,
               backgroundColor: scheme === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.78)',
               borderColor: scheme === 'dark' ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.95)',
               shadowColor: colors.shadow,
@@ -123,13 +119,54 @@ export function RecordOrb({
               {recording ? <Bars /> : <AudioLines color={colors.primary} size={18} strokeWidth={2.4} />}
             </>
           )}
-        </Pressable>
+          {label ? (
+            <View
+              style={{
+                position: 'absolute',
+                bottom: 10,
+                paddingHorizontal: 8,
+                paddingVertical: 3,
+                borderRadius: 99,
+                backgroundColor: scheme === 'dark' ? 'rgba(0,0,0,0.78)' : 'rgba(24, 16, 48, 0.82)',
+              }}
+            >
+              <AppText size={12} weight="bold" color="#FFFFFF">
+                {label}
+              </AppText>
+            </View>
+          ) : null}
+        </View>
       </View>
-      {label ? (
-        <AppText weight="semibold" color={colors.muted}>
-          {label}
-        </AppText>
-      ) : null}
+      <Pressable
+        onPressIn={() => {
+          held.current = false;
+          holdTimer.current = setTimeout(() => {
+            held.current = true;
+            haptic('medium');
+            onHoldStart?.();
+          }, 280);
+        }}
+        onPressOut={() => {
+          if (holdTimer.current) clearTimeout(holdTimer.current);
+          if (held.current) {
+            haptic('success');
+            onHoldEnd?.();
+          }
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityState={{ selected: recording }}
+        testID="record-orb"
+        onPress={() => {
+          if (held.current) {
+            held.current = false;
+            return;
+          }
+          haptic(recording ? 'medium' : 'light');
+          onPress?.();
+        }}
+        style={styles.hit}
+      />
     </View>
   );
 }
@@ -183,5 +220,12 @@ const styles = StyleSheet.create({
     shadowRadius: 24,
     shadowOffset: { width: 0, height: 12 },
     elevation: 8,
+  },
+  hit: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
   },
 });

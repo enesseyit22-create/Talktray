@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Image, View } from 'react-native';
+import { useEffect, useState, type Ref } from 'react';
+import { AccessibilityInfo, Image, View, type View as RNView } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 
 import mark from '../../assets/brand/logo-1024.png';
@@ -24,6 +24,22 @@ function takeWelcomeAnimation() {
   if (welcomePlayed) return false;
   welcomePlayed = true;
   return true;
+}
+
+/** The intro owns the one-time welcome motion, so later logos stay still. */
+export function holdWelcomeAnimation() {
+  welcomePlayed = true;
+}
+
+export function WelcomeRipples({ size, play }: { size: number; play: boolean }) {
+  const reduce = useReduceMotion();
+  if (!play || reduce) return null;
+  return (
+    <>
+      <Ripple size={size} play delay={40} />
+      <Ripple size={size} play delay={220} />
+    </>
+  );
 }
 
 function useReduceMotion() {
@@ -112,25 +128,30 @@ function Letter({
   index,
   size,
   play,
+  conceal,
 }: {
   char: string;
   color: string;
   index: number;
   size: number;
   play: boolean;
+  /** Stay invisible until `play`, so the splash can hold the letters for the second beat. */
+  conceal?: boolean;
 }) {
-  const opacity = useSharedValue(play ? 0 : 1);
+  const opacity = useSharedValue(play || !conceal ? (play ? 0 : 1) : 0);
   const shift = useSharedValue(play ? 10 : 0);
   useEffect(() => {
     if (!play) {
-      opacity.value = 1;
+      opacity.value = conceal ? 0 : 1;
       shift.value = 0;
       return;
     }
     const delay = 520 + index * 55;
+    opacity.value = 0;
+    shift.value = 10;
     opacity.value = withDelay(delay, withTiming(1, { duration: 280 }));
     shift.value = withDelay(delay, withTiming(0, { duration: 280 }));
-  }, [index, opacity, play, shift]);
+  }, [conceal, index, opacity, play, shift]);
   const style = useAnimatedStyle(() => ({
     opacity: opacity.value,
     transform: [{ translateY: shift.value }],
@@ -153,7 +174,7 @@ function Letter({
   );
 }
 
-function Wordmark({ size, play }: { size: number; play: boolean }) {
+function Wordmark({ size, play, conceal }: { size: number; play: boolean; conceal?: boolean }) {
   const { colors } = useTheme();
   const reduce = useReduceMotion();
   return (
@@ -166,6 +187,7 @@ function Wordmark({ size, play }: { size: number; play: boolean }) {
           index={index}
           size={size}
           play={play && !reduce}
+          conceal={Boolean(conceal) && !(play && reduce)}
         />
       ))}
     </View>
@@ -176,12 +198,25 @@ export function Logo({
   size = 28,
   animated = false,
   layout = 'row',
+  play,
+  showMark = true,
+  concealWordmark = false,
+  slotRef,
+  onSlotLayout,
 }: {
   size?: number;
   animated?: boolean;
   layout?: 'row' | 'stack';
+  /** Overrides the one-time welcome flag. `false` holds the letters until the splash handoff. */
+  play?: boolean;
+  showMark?: boolean;
+  /** Keep the TalkTray letters laid out but invisible until `play`. */
+  concealWordmark?: boolean;
+  slotRef?: Ref<RNView>;
+  onSlotLayout?: () => void;
 }) {
-  const [play] = useState(() => (animated ? takeWelcomeAnimation() : false));
+  const [autoPlay] = useState(() => (animated && play === undefined ? takeWelcomeAnimation() : false));
+  const motion = play ?? autoPlay;
   const wordSize = layout === 'stack' ? Math.round(size * 0.34) : Math.round(size * 0.64);
   return (
     <View
@@ -193,8 +228,12 @@ export function Logo({
           : { flexDirection: 'row', alignItems: 'center', gap: 8 }
       }
     >
-      <Mark size={size} play={play} />
-      <Wordmark size={wordSize} play={play} />
+      {showMark ? (
+        <Mark size={size} play={motion} />
+      ) : (
+        <View ref={slotRef} onLayout={onSlotLayout} collapsable={false} style={{ width: size, height: size }} />
+      )}
+      <Wordmark size={wordSize} play={motion} conceal={concealWordmark && !motion} />
     </View>
   );
 }
