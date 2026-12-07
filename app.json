@@ -23,7 +23,9 @@
       "usesAppleSignIn": true,
       "supportsTablet": true,
       "entitlements": {
-        "com.apple.security.application-groups": ["group.com.talktray.app"]
+        "com.apple.security.application-groups": [
+          "group.com.talktray.app"
+        ]
       },
       "infoPlist": {
         "NSMicrophoneUsageDescription": "Talktray uses the microphone only while you are recording, so it can turn what you say into tasks, reminders, and notes. It does not record in the background.",
@@ -49,7 +51,8 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "runtimeVersion": "f4e5642262faf9463e541c8609d20bc136992b9e"
     },
     "web": {
       "output": "single",
@@ -75,8 +78,30 @@
         "expo-localization",
         {
           "supportedLocales": {
-            "ios": ["en", "tr", "es", "pt-BR", "de", "fr", "it", "ja", "ko", "id"],
-            "android": ["en", "tr", "es", "pt-BR", "de", "fr", "it", "ja", "ko", "id"]
+            "ios": [
+              "en",
+              "tr",
+              "es",
+              "pt-BR",
+              "de",
+              "fr",
+              "it",
+              "ja",
+              "ko",
+              "id"
+            ],
+            "android": [
+              "en",
+              "tr",
+              "es",
+              "pt-BR",
+              "de",
+              "fr",
+              "it",
+              "ja",
+              "ko",
+              "id"
+            ]
           }
         }
       ],
