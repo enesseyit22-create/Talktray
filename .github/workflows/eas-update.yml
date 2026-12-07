@@ -18,6 +18,15 @@ on:
         description: Update message
         required: true
         type: string
+      platform:
+        description: Which phones get it
+        required: true
+        type: choice
+        options:
+          - all
+          - ios
+          - android
+        default: all
 
 permissions:
   contents: read
@@ -57,7 +66,9 @@ jobs:
           packager: npm
           token: ${{ secrets.EXPO_TOKEN }}
 
-      - name: Publish update
+      # iOS: the runtime is the native fingerprint, which matches the App Store build.
+      - name: Publish update (iPhone)
+        if: github.event_name != 'workflow_dispatch' || inputs.platform != 'android'
         env:
           CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'production' }}
           MESSAGE: ${{ github.event_name == 'workflow_dispatch' && inputs.message || github.event.head_commit.message }}
@@ -67,4 +78,26 @@ jobs:
           EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY: ${{ secrets.EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY }}
           EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '1087499668302-fuugbicnas8thgu6bac352jko29056km.apps.googleusercontent.com' }}
           EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || '1087499668302-009joibupvdmdj79i5poeel2qo0dk6qo.apps.googleusercontent.com' }}
-        run: eas update --channel "$CHANNEL" --message "$MESSAGE" --non-interactive
+        run: eas update --channel "$CHANNEL" --message "$MESSAGE" --platform ios --non-interactive
+
+      # Android: the Play build was made outside this CI, so its runtime is not the fingerprint
+      # computed here. .github/android-runtime-version holds the runtime that build reports.
+      # After a new Play build, put its runtime version in that file (or empty it to use the fingerprint).
+      - name: Publish update (Android)
+        if: github.event_name != 'workflow_dispatch' || inputs.platform != 'ios'
+        env:
+          CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'production' }}
+          MESSAGE: ${{ github.event_name == 'workflow_dispatch' && inputs.message || github.event.head_commit.message }}
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+          EXPO_PUBLIC_REVENUECAT_IOS_API_KEY: ${{ secrets.EXPO_PUBLIC_REVENUECAT_IOS_API_KEY }}
+          EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY: ${{ secrets.EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY }}
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '1087499668302-fuugbicnas8thgu6bac352jko29056km.apps.googleusercontent.com' }}
+          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || '1087499668302-009joibupvdmdj79i5poeel2qo0dk6qo.apps.googleusercontent.com' }}
+        run: |
+          PIN="$(tr -d '[:space:]' < .github/android-runtime-version 2>/dev/null || true)"
+          if [ -n "$PIN" ]; then
+            node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('app.json','utf8'));c.expo.android.runtimeVersion=process.argv[1];fs.writeFileSync('app.json',JSON.stringify(c,null,2));" "$PIN"
+            echo "Android runtime pinned to $PIN"
+          fi
+          eas update --channel "$CHANNEL" --message "$MESSAGE" --platform android --non-interactive
