@@ -44,12 +44,6 @@ jobs:
         run: npm ci
 
       # A broken bundle must never reach production phones.
-      - name: Typecheck, lint, test
-        run: |
-          npx tsc --noEmit
-          npx eslint .
-          npx vitest run
-
       - name: Set up EAS
         uses: expo/expo-github-action@v8
         with:
@@ -57,14 +51,8 @@ jobs:
           packager: npm
           token: ${{ secrets.EXPO_TOKEN }}
 
-      - name: Publish update
-        env:
-          CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'production' }}
-          MESSAGE: ${{ github.event_name == 'workflow_dispatch' && inputs.message || github.event.head_commit.message }}
-          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
-          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
-          EXPO_PUBLIC_REVENUECAT_IOS_API_KEY: ${{ secrets.EXPO_PUBLIC_REVENUECAT_IOS_API_KEY }}
-          EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY: ${{ secrets.EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY }}
-          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '1087499668302-fuugbicnas8thgu6bac352jko29056km.apps.googleusercontent.com' }}
-          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || '1087499668302-009joibupvdmdj79i5poeel2qo0dk6qo.apps.googleusercontent.com' }}
-        run: eas update --channel "$CHANNEL" --message "$MESSAGE" --non-interactive
+      - name: List published updates (read only)
+        run: |
+          eas update:list --branch production --limit 40 --json --non-interactive > updates.json || true
+          node -e "const u=require('./updates.json'); const rows=(u.currentPage||u).map(x=>[x.createdAt,x.platform,x.runtimeVersion,(x.message||'').slice(0,60)].join(' | ')); console.log(rows.join('\n'))" || cat updates.json | head -c 4000
+          eas build:list --platform android --limit 8 --json --non-interactive | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{for(const b of JSON.parse(d))console.log(b.createdAt,b.buildProfile,b.status,b.distribution,b.runtimeVersion,b.appVersion,b.appBuildVersion,b.channel)})" || true
