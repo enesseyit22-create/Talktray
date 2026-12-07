@@ -213,6 +213,8 @@ export const id: Dictionary = {
     giftedUntil: 'Pro hadiah sampai {date} · penggunaan wajar {limit}/bulan',
     giftedLifetime: 'Pro hadiah · penggunaan wajar {limit}/bulan',
     permission: 'Akses mikrofon diperlukan untuk menangkap sebuah pikiran.',
+    silent: 'Suara tidak tertangkap. Dekatkan ponsel lalu coba lagi. Rekaman ini tidak dihitung.',
+    quiet: 'Suara tidak terdengar. Bicara lebih dekat ke mikrofon.',
     tooShort: 'Terlalu singkat. Tahan sedikit lebih lama lalu bicara.',
     mix: 'Bicara dalam bahasa apa pun — TalkTray mendeteksinya otomatis.',
     failedKept: 'Gagal diproses. Rekaman ini masih ada.',

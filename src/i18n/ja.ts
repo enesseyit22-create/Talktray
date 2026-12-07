@@ -213,6 +213,8 @@ export const ja: Dictionary = {
     giftedUntil: 'ギフトPro {date}まで · フェアユース {limit}/月',
     giftedLifetime: 'ギフトPro · フェアユース {limit}/月',
     permission: '考えを残すには、マイクへのアクセスが必要です。',
+    silent: '声を拾えませんでした。スマホを口元に近づけてもう一度どうぞ。この録音は回数に含まれません。',
+    quiet: '声が聞こえません。マイクに近づいて話してください。',
     tooShort: '短すぎます。もう少し長く押したまま話してください。',
     mix: 'どの言語でも話して — TalkTrayが自動で判別します。',
     failedKept: '処理できませんでした。録音は残っています。',

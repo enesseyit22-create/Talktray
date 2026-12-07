@@ -61,8 +61,12 @@ export function CaptureTools() {
           <ProcessingCard title={t(`record.${stage}`)} body={t('record.pendingBody')} />
         </View>
       ) : capture.isRecording ? (
-        <AppText color={colors.muted} style={{ textAlign: 'center' }}>
-          {t('record.recording')}
+        <AppText
+          color={capture.quiet ? colors.danger : colors.muted}
+          weight={capture.quiet ? 'semibold' : undefined}
+          style={{ textAlign: 'center' }}
+        >
+          {capture.quiet ? t('record.quiet') : t('record.recording')}
         </AppText>
       ) : null}
       {error || capture.error ? <AppText color={colors.danger}>{error || capture.error}</AppText> : null}

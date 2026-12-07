@@ -63,6 +63,19 @@ Deno.serve(async (req) => {
     }
   }
 
+  if (isDeleteUser(payload)) {
+    const caller = await adminCaller(req, url);
+    if (!caller) return json({ error: 'UNAUTHORIZED' }, 401);
+    if (payload.userId === caller) return json({ error: 'USER_INVALID' }, 400);
+    try {
+      await deleteUserEverywhere(admin, payload.userId);
+      return json({ ok: true });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'DELETE_FAILED';
+      return json({ error: message }, 500);
+    }
+  }
+
   const internalSecret = Deno.env.get('ADMIN_PUSH_SECRET') ?? '';
   const revenueAuth = Deno.env.get('REVENUECAT_WEBHOOK_AUTHORIZATION') ?? '';
   const isInternal = internalSecret.length > 0 && req.headers.get('x-admin-push-secret') === internalSecret;
@@ -156,10 +169,11 @@ async function adminCaller(req: Request, url: string): Promise<string | null> {
 }
 
 async function broadcast(admin: SupabaseClient, body: BroadcastBody & { title: string; body: string; audience: PushAudience }): Promise<number> {
-  const tokens = await admin.from('user_push_tokens').select('user_id, token');
+  // PostgREST returns at most 1000 rows per request, so every table is read in pages.
+  const tokens = await readAll(admin, 'user_push_tokens', 'user_id, token', 'user_id');
   if (tokens.error) throw new Error(tokens.error.message);
-  const profiles = await admin.from('profiles').select('id, locale, pro_override_until');
-  const presence = await admin.from('user_presence').select('user_id, store_is_pro');
+  const profiles = await readAll(admin, 'profiles', 'id, locale, pro_override_until', 'id');
+  const presence = await readAll(admin, 'user_presence', 'user_id, store_is_pro', 'user_id');
   const now = Date.now();
   const localeOf = new Map((profiles.data ?? []).map((row) => [String(row.id), (row.locale as string | null) ?? null]));
   const proOf = new Map<string, boolean>();
@@ -200,8 +214,64 @@ async function broadcast(admin: SupabaseClient, body: BroadcastBody & { title: s
       ),
     });
     if (!response.ok) throw new Error(`EXPO_${response.status}`);
+    await dropDeadTokens(admin, slice, response);
   }
   return to.length;
+}
+
+type DeleteUserBody = { kind: 'delete-user'; userId: string };
+
+function isDeleteUser(value: unknown): value is DeleteUserBody {
+  if (!value || typeof value !== 'object') return false;
+  const body = value as { kind?: unknown; userId?: unknown };
+  return body.kind === 'delete-user' && typeof body.userId === 'string' && body.userId.length > 0;
+}
+
+/**
+ * Deletes the user's audio through the Storage API first (SQL cannot remove storage files),
+ * then the auth user. Tables that reference auth.users cascade.
+ */
+async function deleteUserEverywhere(admin: SupabaseClient, userId: string): Promise<void> {
+  for (let round = 0; round < 200; round++) {
+    const { data, error } = await admin.storage.from('recordings').list(userId, { limit: 100 });
+    if (error) throw new Error(error.message);
+    const paths = (data ?? []).filter((file) => file.name && file.id !== null).map((file) => `${userId}/${file.name}`);
+    if (!paths.length) break;
+    const removed = await admin.storage.from('recordings').remove(paths);
+    if (removed.error) throw new Error(removed.error.message);
+  }
+  const { error } = await admin.auth.admin.deleteUser(userId);
+  if (error) throw new Error(error.message);
+}
+
+/** Expo answers each message with a ticket. Tokens of uninstalled apps are removed so later sends stay small. */
+async function dropDeadTokens(admin: SupabaseClient, tokens: string[], response: Response): Promise<void> {
+  try {
+    const payload = (await response.json()) as { data?: Array<{ status?: string; details?: { error?: string } }> };
+    const dead = (payload.data ?? [])
+      .map((ticket, index) => (ticket?.status === 'error' && ticket.details?.error === 'DeviceNotRegistered' ? tokens[index] : null))
+      .filter((token): token is string => Boolean(token));
+    if (dead.length) await admin.from('user_push_tokens').delete().in('token', dead);
+  } catch (error) {
+    console.warn('[admin-push] receipts', error instanceof Error ? error.message : error);
+  }
+}
+
+async function readAll(
+  admin: SupabaseClient,
+  table: string,
+  columns: string,
+  orderBy: string,
+): Promise<{ data: Record<string, unknown>[]; error: { message: string } | null }> {
+  const page = 1000;
+  const rows: Record<string, unknown>[] = [];
+  for (let from = 0; ; from += page) {
+    const { data, error } = await admin.from(table).select(columns).order(orderBy).range(from, from + page - 1);
+    if (error) return { data: rows, error };
+    const chunk = (data ?? []) as unknown as Record<string, unknown>[];
+    rows.push(...chunk);
+    if (chunk.length < page) return { data: rows, error: null };
+  }
 }
 
 function publishableKey() {

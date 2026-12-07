@@ -3,6 +3,7 @@ import {
   AudioQuality,
   IOSOutputFormat,
   setAudioModeAsync,
+  setIsAudioActiveAsync,
   useAudioRecorder,
   useAudioRecorderState,
 } from 'expo-audio';
@@ -11,7 +12,7 @@ import { useState } from 'react';
 import { Platform, Pressable, ScrollView, Share, StatusBar, TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { speechRecordingCore, SPEECH_SAMPLE_RATE } from '@/capture/speech-recording';
+import { speechRecordingCore } from '@/capture/speech-recording';
 import { Aurora } from '@/components/Aurora';
 import { AppText, PrimaryButton } from '@/components/ui/primitives';
 import { useApp } from '@/data/AppProvider';
@@ -26,8 +27,9 @@ const SPEECH = {
   ...speechRecordingCore(),
   ios: {
     outputFormat: IOSOutputFormat.MPEG4AAC,
-    audioQuality: AudioQuality.MEDIUM,
-    sampleRate: SPEECH_SAMPLE_RATE,
+    audioQuality: AudioQuality.HIGH,
+    // 44.1 kHz mono: see CaptureProvider. 16 kHz AAC can record near-silence on iPhone.
+    sampleRate: 44100,
     linearPCMBitDepth: 16,
     linearPCMIsBigEndian: false,
     linearPCMIsFloat: false,
@@ -90,6 +92,7 @@ export function WriteScreen() {
       return;
     }
     await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
+    await setIsAudioActiveAsync(true).catch(() => undefined);
     await recorder.prepareToRecordAsync(SPEECH);
     recorder.record();
   };

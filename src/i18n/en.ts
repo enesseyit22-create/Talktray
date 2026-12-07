@@ -211,6 +211,8 @@ export const en = {
     giftedUntil: 'Gifted Pro until {date} · fair use {limit}/month',
     giftedLifetime: 'Gifted Pro · fair use {limit}/month',
     permission: 'Microphone access is needed to capture a thought.',
+    silent: 'No voice was picked up. Hold the phone closer and try again. This take was not counted.',
+    quiet: 'Can’t hear you. Speak closer to the mic.',
     tooShort: 'Too short. Hold a little longer and speak.',
     mix: 'Speak in any language — TalkTray detects it automatically.',
     failedKept: 'That did not go through. This recording is still here.',

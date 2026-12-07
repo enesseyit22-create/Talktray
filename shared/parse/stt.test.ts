@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { whisperLanguage, whisperPrompt } from './stt';
+import { looksSilent, whisperLanguage, whisperPrompt } from './stt';
 
 describe('whisper language hint', () => {
   it('maps app locales to ISO-639-1 and leaves unknown languages to auto-detect', () => {
@@ -21,5 +21,31 @@ describe('whisper language hint', () => {
     expect(whisperPrompt('en')).not.toContain('hatırlat');
     expect(whisperPrompt(null)).toBeNull();
     expect(whisperPrompt('zh-Hans')).toBeNull();
+  });
+});
+
+describe('silent take detection', () => {
+  const prompt = whisperPrompt('tr');
+
+  it('flags the stock phrases Whisper writes for silence', () => {
+    expect(looksSilent('Grazie.', [], prompt)).toBe(true);
+    expect(looksSilent(' Thank you. ', [], prompt)).toBe(true);
+    expect(looksSilent('Altyazı M.K.', [], prompt)).toBe(true);
+    expect(looksSilent('...', [], prompt)).toBe(true);
+  });
+
+  it('flags a take where every segment is no-speech', () => {
+    const segments = [{ no_speech_prob: 0.92, avg_logprob: -0.9 }];
+    expect(looksSilent('Bir şey', segments, prompt)).toBe(true);
+  });
+
+  it('flags a prompt echo', () => {
+    expect(looksSilent(prompt ?? '', [], prompt)).toBe(true);
+  });
+
+  it('keeps real requests, including ones that share prompt words', () => {
+    expect(looksSilent('Yarın bankayı ara, süt ve ekmek al.', [{ no_speech_prob: 0.02, avg_logprob: -0.2 }], prompt)).toBe(false);
+    expect(looksSilent('Cuma günü annemi ara ve hediye al', [], prompt)).toBe(false);
+    expect(looksSilent('Teşekkür kartı yaz ve Ayşe’ye gönder', [], prompt)).toBe(false);
   });
 });

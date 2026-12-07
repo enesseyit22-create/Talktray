@@ -213,6 +213,8 @@ export const ko: Dictionary = {
     giftedUntil: '선물 Pro {date}까지 · 공정 사용 {limit}/월',
     giftedLifetime: '선물 Pro · 공정 사용 {limit}/월',
     permission: '생각을 담으려면 마이크 권한이 필요합니다.',
+    silent: '목소리가 들리지 않았어요. 휴대폰을 가까이 대고 다시 해 주세요. 이번 녹음은 횟수에 포함되지 않아요.',
+    quiet: '소리가 들리지 않아요. 마이크에 가까이 말해 주세요.',
     tooShort: '너무 짧아요. 조금 더 길게 누르고 말해 주세요.',
     mix: '어떤 언어로든 말하세요 — TalkTray가 자동으로 알아듣습니다.',
     failedKept: '처리되지 않았습니다. 녹음은 그대로 있습니다.',

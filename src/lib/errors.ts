@@ -8,7 +8,18 @@ export class RecordingKeptError extends Error {
   }
 }
 
-export function processErrorKey(code: string): 'errors.transcription' | 'errors.analysis' | 'errors.process' {
+/** The server heard nothing in the take. Retrying the same file cannot help, so it is not kept. */
+export class SilentTakeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SilentTakeError';
+  }
+}
+
+export function processErrorKey(
+  code: string,
+): 'record.silent' | 'errors.transcription' | 'errors.analysis' | 'errors.process' {
+  if (code === 'STT_SILENT' || code === 'STT_EMPTY') return 'record.silent';
   if (code === 'MISSING_PROVIDER_KEY' || code === 'AUDIO_NOT_FOUND' || code.startsWith('STT_')) return 'errors.transcription';
   if (code === 'MISSING_LLM_KEY' || code.startsWith('LLM_')) return 'errors.analysis';
   return 'errors.process';

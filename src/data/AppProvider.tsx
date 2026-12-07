@@ -9,7 +9,7 @@ import { loadDemo, loadPrefs, saveDemo, savePrefs, type DemoState } from '@/data
 import type { Draft, DraftItem, InboxItem, Profile, Recording, SessionUser, Usage } from '@/domain/types';
 import { asLocale, deviceLocale, resolveLocalePreference, translate, useI18n, type Locale } from '@/i18n';
 import { isSupabaseConfigured } from '@/lib/config';
-import { processErrorKey, RecordingKeptError } from '@/lib/errors';
+import { processErrorKey, RecordingKeptError, SilentTakeError } from '@/lib/errors';
 import { ACCESS_REFRESH_MS, subscribeAccessChanges } from '@/lib/access-sync';
 import { loadFreeLimits, readFreeLimits, zonedDayStart, type FreeLimits } from '@/lib/free-limits';
 import { timeZoneForRequest } from '@/lib/format';
@@ -501,7 +501,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (accessTimer) return;
       beatPresence();
       accessTimer = setInterval(refreshAccess, ACCESS_REFRESH_MS);
-      presenceTimer = setInterval(beatPresence, 30_000);
+      presenceTimer = setInterval(beatPresence, 120_000);
     };
     const stop = () => {
       if (accessTimer) clearInterval(accessTimer);
@@ -1137,6 +1137,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         });
         if (invoked.code) {
           if (invoked.code === 'QUOTA_EXCEEDED' || invoked.code === 'quota_exceeded') return 'quota';
+          if (invoked.code === 'STT_SILENT' || invoked.code === 'STT_EMPTY') throw new SilentTakeError(translate(profile.locale, 'record.silent'));
           throw new RecordingKeptError(translate(profile.locale, processErrorKey(invoked.code)), recordingId);
         }
         const data = invoked.data;

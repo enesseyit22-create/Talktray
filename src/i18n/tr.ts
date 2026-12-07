@@ -213,6 +213,8 @@ export const tr: Dictionary = {
     giftedUntil: 'Hediye Pro, {date} tarihine kadar · adil kullanım {limit}/ay',
     giftedLifetime: 'Hediye Pro · adil kullanım {limit}/ay',
     permission: 'Bir düşünceyi almak için mikrofon izni gerekir.',
+    silent: 'Ses alınamadı. Telefonu ağzına yaklaştırıp tekrar dene. Bu kayıt hakkından düşmedi.',
+    quiet: 'Ses duyulmuyor. Mikrofona yakın konuş.',
     tooShort: 'Çok kısa. Biraz daha uzun basılı tut ve konuş.',
     mix: 'Herhangi bir dilde konuş — TalkTray dili kendisi anlar.',
     failedKept: 'İşlenemedi. Kayıt duruyor, yeniden deneyebilirsin.',

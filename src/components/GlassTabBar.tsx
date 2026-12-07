@@ -72,7 +72,11 @@ export function GlassTabBar({ state, navigation }: TabBarProps) {
   };
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { bottom: Math.max(insets.bottom, 10) }]}>
-      {capture.error ? (
+      {capture.isRecording && capture.quiet ? (
+        <AppText size={12} weight="semibold" color={colors.danger} numberOfLines={2} style={styles.error}>
+          {t('record.quiet')}
+        </AppText>
+      ) : capture.error ? (
         <AppText size={12} color={colors.danger} numberOfLines={2} style={styles.error}>
           {capture.error}
         </AppText>

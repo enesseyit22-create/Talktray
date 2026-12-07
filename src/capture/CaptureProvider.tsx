@@ -15,7 +15,7 @@ import { speechRecordingCore } from '@/capture/speech-recording';
 import { setCaptureBusy } from '@/capture/activity';
 import { useApp } from '@/data/AppProvider';
 import { useI18n } from '@/i18n';
-import { errorText, RecordingKeptError } from '@/lib/errors';
+import { errorText, RecordingKeptError, SilentTakeError } from '@/lib/errors';
 import { loadFreeLimits, type FreeLimits } from '@/lib/free-limits';
 import { PRO_MAX_SECONDS_PER_RECORDING, RECORDINGS_BEFORE_PAYWALL, shouldPresentPaywall } from '../../shared/parse/quota';
 
@@ -32,6 +32,8 @@ type CaptureValue = {
   maxSeconds: number | null;
   busy: boolean;
   error: string | null;
+  /** True while recording when the microphone has heard nothing for a few seconds. */
+  quiet: boolean;
   /** A take that failed after stop. Retry sends the same file again. */
   pending: PendingTake | null;
   start: () => Promise<void>;
@@ -40,12 +42,19 @@ type CaptureValue = {
   toggle: () => Promise<void>;
 };
 
+/**
+ * iOS records at 44.1 kHz mono AAC. AVAudioRecorder can accept a 16 kHz + 64 kbps AAC
+ * request and still write near-silent audio on some iPhones, which Whisper then turns
+ * into one-word hallucinations ("Grazie."). 44.1 kHz mono at 64 kbps is the standard
+ * voice-memo shape and is about 480 KB per minute, same as Android.
+ */
 const SPEECH_OPTIONS = {
   ...speechRecordingCore(),
+  isMeteringEnabled: true,
   ios: {
     outputFormat: IOSOutputFormat.MPEG4AAC,
-    audioQuality: AudioQuality.MEDIUM,
-    sampleRate: 16000,
+    audioQuality: AudioQuality.HIGH,
+    sampleRate: 44100,
     linearPCMBitDepth: 16,
     linearPCMIsBigEndian: false,
     linearPCMIsFloat: false,
@@ -68,6 +77,15 @@ async function discardStaleTake(recorder: { getStatus: () => { canRecord: boolea
 
 /** Taps shorter than this are treated as accidental and never sent or counted. */
 const MIN_RECORDING_MS = 1000;
+
+/**
+ * Loudest level (dBFS) a take must reach to count as heard. Speech near the phone is
+ * about -35 to -10. A take that never rises above this is silence or a dead microphone:
+ * it is not sent, so it never costs a recording or comes back as a made-up transcript.
+ */
+const SILENT_PEAK_DB = -58;
+/** Metering samples needed before a take can be judged silent (about 1.5 s at 200 ms). */
+const SILENT_MIN_SAMPLES = 8;
 
 /**
  * Hands the microphone back to the system after a take. Without this the iOS audio
@@ -95,6 +113,19 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
   const session = useRef<'idle' | 'starting' | 'live' | 'stopping'>('idle');
   const stopAfterStart = useRef(false);
   const capping = useRef(false);
+  const peakDb = useRef<number | null>(null);
+  const meterSamples = useRef(0);
+  const [quiet, setQuiet] = useState(false);
+
+  useEffect(() => {
+    if (!state.isRecording) return;
+    const level = state.metering;
+    if (typeof level !== 'number' || !Number.isFinite(level)) return;
+    meterSamples.current += 1;
+    peakDb.current = peakDb.current == null ? level : Math.max(peakDb.current, level);
+    const heardNothing = meterSamples.current >= SILENT_MIN_SAMPLES * 2 && peakDb.current < SILENT_PEAK_DB;
+    setQuiet((previous) => (previous === heardNothing ? previous : heardNothing));
+  }, [state.isRecording, state.metering]);
 
   const completedEver = recordings.filter((recording) => recording.status !== 'failed').length;
   const maxSeconds = usage.isPro
@@ -129,6 +160,11 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
         }
         router.push('/review');
       } catch (caught) {
+        if (caught instanceof SilentTakeError) {
+          setPending(null);
+          setError(caught.message);
+          return;
+        }
         const keptId = caught instanceof RecordingKeptError ? caught.recordingId : recordingId;
         if (uri) setPending({ uri, durationMs, recordingId: keptId });
         setError(t('record.failedKept'));
@@ -147,11 +183,18 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
     setBusy(true);
     setError(null);
     const durationMs = state.durationMillis;
+    const silent =
+      meterSamples.current >= SILENT_MIN_SAMPLES && peakDb.current != null && peakDb.current < SILENT_PEAK_DB;
+    setQuiet(false);
     try {
       await recorder.stop();
       await releaseMicrophone();
       if (durationMs < MIN_RECORDING_MS) {
         setError(t('record.tooShort'));
+        return;
+      }
+      if (silent) {
+        setError(t('record.silent'));
         return;
       }
       await finish(durationMs);
@@ -176,6 +219,9 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
         return;
       }
       await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
+      // The last take ended with setIsAudioActiveAsync(false). Turn the session back on
+      // before preparing, or iOS can hand the recorder a deactivated input.
+      await setIsAudioActiveAsync(true).catch(() => undefined);
       if (session.current !== 'starting') {
         await releaseMicrophone();
         return;
@@ -201,6 +247,9 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
         await releaseMicrophone();
         return;
       }
+      peakDb.current = null;
+      meterSamples.current = 0;
+      setQuiet(false);
       recorder.record();
       session.current = 'live';
       setPending(null);
@@ -233,6 +282,11 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
       }
       router.push('/review');
     } catch (caught) {
+      if (caught instanceof SilentTakeError) {
+        setPending(null);
+        setError(caught.message);
+        return;
+      }
       const keptId = caught instanceof RecordingKeptError ? caught.recordingId : pending.recordingId;
       setPending({ ...pending, recordingId: keptId });
       setError(t('record.failedKept'));
@@ -265,13 +319,14 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
       maxSeconds,
       busy,
       error,
+      quiet,
       pending,
       start,
       stopAndSubmit,
       retryPending,
       toggle,
     }),
-    [busy, error, maxSeconds, pending, retryPending, start, state.durationMillis, state.isRecording, stopAndSubmit, toggle],
+    [busy, error, maxSeconds, pending, quiet, retryPending, start, state.durationMillis, state.isRecording, stopAndSubmit, toggle],
   );
 
   return <CaptureContext.Provider value={value}>{children}</CaptureContext.Provider>;

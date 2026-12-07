@@ -50,3 +50,73 @@ export function whisperPrompt(locale: string | null | undefined): string | null 
   if (!language) return null;
   return WHISPER_PROMPT[language] ?? null;
 }
+
+/**
+ * Whisper never returns "nothing". On a silent or near-silent file it writes a stock
+ * phrase from its training data ("Grazie.", "Thank you.", "Altyazı M.K.") or repeats the
+ * prompt. Both turn into fake tasks. This catches them so the user is told to try again.
+ */
+export function looksSilent(text: string, segments: unknown, prompt: string | null): boolean {
+  const list = Array.isArray(segments) ? (segments as Array<{ no_speech_prob?: number; avg_logprob?: number }>) : [];
+  if (list.length) {
+    const silentSegments = list.filter(
+      (segment) => Number(segment.no_speech_prob ?? 0) > 0.6 && Number(segment.avg_logprob ?? 0) < -0.5,
+    );
+    if (silentSegments.length === list.length) return true;
+  }
+  const plain = normalizeSpeech(text);
+  if (!plain) return true;
+  if (STOCK_HALLUCINATIONS.has(plain)) return true;
+  if (prompt) {
+    // A real request can reuse a few prompt words ("yarın bankayı ara"). An echo reuses most of the prompt.
+    const promptWords = new Set(normalizeSpeech(prompt).split(' ').filter((word) => word.length > 2));
+    const words = new Set(plain.split(' ').filter((word) => word.length > 2));
+    const echoed = [...words].filter((word) => promptWords.has(word)).length;
+    if (words.size && echoed >= promptWords.size * 0.6 && echoed >= words.size * 0.9) return true;
+  }
+  return false;
+}
+
+function normalizeSpeech(text: string): string {
+  return text
+    .toLocaleLowerCase('tr')
+    .normalize('NFKC')
+    .replace(/[\p{P}\p{S}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const STOCK_HALLUCINATIONS = new Set(
+  [
+    'grazie',
+    'grazie mille',
+    'grazie a tutti',
+    'sottotitoli creati dalla comunità amara org',
+    'thank you',
+    'thank you very much',
+    'thanks for watching',
+    'thank you for watching',
+    'you',
+    'bye',
+    'teşekkürler',
+    'teşekkür ederim',
+    'izlediğiniz için teşekkürler',
+    'abone olmayı unutmayın',
+    'altyazı m k',
+    'merci',
+    'merci beaucoup',
+    'sous titres réalisés par la communauté d amara org',
+    'danke',
+    'vielen dank',
+    'untertitel im auftrag des zdf 2017',
+    'gracias',
+    'muchas gracias',
+    'obrigado',
+    'obrigada',
+    'terima kasih',
+    'ご視聴ありがとうございました',
+    'ありがとうございました',
+    '시청해주셔서 감사합니다',
+    '감사합니다',
+  ].map((phrase) => normalizeSpeech(phrase)),
+);

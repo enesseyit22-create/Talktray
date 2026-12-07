@@ -213,6 +213,8 @@ export const es: Dictionary = {
     giftedUntil: 'Pro de regalo hasta {date} · uso justo {limit}/mes',
     giftedLifetime: 'Pro de regalo · uso justo {limit}/mes',
     permission: 'Hace falta el micrófono para guardar un pensamiento.',
+    silent: 'No se captó ninguna voz. Acerca el teléfono e inténtalo de nuevo. Esta grabación no se ha contado.',
+    quiet: 'No te oigo. Habla más cerca del micrófono.',
     tooShort: 'Demasiado corto. Mantén pulsado un poco más y habla.',
     mix: 'Habla en cualquier idioma — TalkTray lo detecta solo.',
     failedKept: 'No se pudo procesar. La grabación sigue aquí.',

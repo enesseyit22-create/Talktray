@@ -19,7 +19,7 @@ import {
   zonedTimeToUtc,
   type FreeLimitDecision,
 } from '../_shared/parse/index.ts';
-import { whisperLanguage, whisperPrompt } from '../_shared/parse/stt.ts';
+import { looksSilent, whisperLanguage, whisperPrompt } from '../_shared/parse/stt.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -116,6 +116,7 @@ Deno.serve(async (req) => {
         return await refuse(admin, recordingId, recording.storage_path ?? null, credit.reason);
       }
     }
+    // The retry above can still come back blocked. A replay of a stored transcript is allowed.
     if (credit.state === 'blocked' && !replay) {
       if (credit.reason === 'repeat') return json({ error: 'ALREADY_PROCESSED' }, 409);
       return await refuse(admin, recordingId, recording.storage_path ?? null, credit.reason);
@@ -140,6 +141,20 @@ Deno.serve(async (req) => {
         const audio = await audioPromise;
         if (!audio || audio.error || !audio.data) throw new Error('AUDIO_NOT_FOUND');
         const spoken = await transcribe(new Uint8Array(await audio.data.arrayBuffer()), locale);
+        // duration_ms is written by the phone. The transcriber's own length is the real one.
+        // Same rule as freeLimitReason: a free account's first recordings are never cut short.
+        if (spoken.durationSeconds != null) {
+          let maxSeconds: number | null = PRO_MAX_SECONDS_PER_RECORDING;
+          if (!isPro) {
+            // This recording's credit is already reserved, so it is counted once too many.
+            const earlier = (await countCreditsSince(admin, userId, null)) - 1;
+            maxSeconds = earlier < RECORDINGS_BEFORE_PAYWALL ? null : (await readFreeLimits(admin)).free_max_seconds_per_recording;
+          }
+          if (maxSeconds != null && spoken.durationSeconds > maxSeconds + 15) {
+            await admin.from('recording_credits').delete().eq('recording_id', recordingId);
+            return await refuse(admin, recordingId, recording.storage_path ?? null, 'seconds');
+          }
+        }
         transcript = spoken.text;
         language = spoken.language ?? language;
       }
@@ -199,6 +214,10 @@ Deno.serve(async (req) => {
         const message = error instanceof Error ? error.message : 'UNKNOWN';
         await admin.from('recording_credits').delete().eq('recording_id', recordingId);
         await markFailed(admin, recordingId, message);
+        if (message === 'STT_SILENT' || message === 'STT_EMPTY') {
+          // Nothing was said, or the phone sent a silent file. Not counted and not worth a retry.
+          return json({ error: message, retryable: false, recordingId }, 422);
+        }
         const status = message === 'AUDIO_NOT_FOUND' ? 404 : message === 'MISSING_PROVIDER_KEY' ? 501 : 500;
         return json({ error: message, retryable: true, recordingId }, status);
       }
@@ -572,7 +591,10 @@ function textOf(value: unknown): string {
     .trim();
 }
 
-async function transcribe(bytes: Uint8Array, locale: string): Promise<{ text: string; language: string | null }> {
+async function transcribe(
+  bytes: Uint8Array,
+  locale: string,
+): Promise<{ text: string; language: string | null; durationSeconds: number | null }> {
   const provider = (Deno.env.get('STT_PROVIDER') ?? 'groq').toLowerCase();
   const groq = Deno.env.get('GROQ_API_KEY');
   const openai = Deno.env.get('OPENAI_API_KEY');
@@ -610,11 +632,15 @@ async function transcribe(bytes: Uint8Array, locale: string): Promise<{ text: st
         const payload = await response.json();
         const text = String(payload.text ?? '').trim();
         if (!text) throw new Error('STT_EMPTY');
-        return { text, language: payload.language ?? null };
+        if (looksSilent(text, payload.segments, prompt)) throw new Error('STT_SILENT');
+        const seconds = Number(payload.duration);
+        return { text, language: payload.language ?? null, durationSeconds: Number.isFinite(seconds) ? seconds : null };
       }
       lastStatus = response.status;
       if (response.status !== 429 && response.status < 500) throw new Error(`STT_${response.status}`);
     } catch (error) {
+      // Silence is a property of the file. Sending it again gives the same answer.
+      if (error instanceof Error && error.message === 'STT_SILENT') throw error;
       if (error instanceof Error && error.message.startsWith('STT_') && !error.message.startsWith('STT_EMPTY')) {
         const status = Number(error.message.slice(4));
         if (Number.isFinite(status) && status !== 429 && status < 500) throw error;
