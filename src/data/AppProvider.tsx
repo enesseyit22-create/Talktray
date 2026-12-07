@@ -20,6 +20,7 @@ import { isRetryableProcessCode, retryAsync } from '@/lib/retry';
 import { overrideIsActive } from '@/lib/pro-grant';
 import { readOwnProOverride } from '@/lib/pro-override';
 import { mergeUsageState, nextGiftUntil, nextPlanLimit } from '@/lib/pro-usage';
+import { confirmedPlan, type PlanStatus } from '@/lib/usage-label';
 import { supabase } from '@/lib/supabase';
 import { signInWithApple, signInWithGoogle } from '@/services/auth';
 import { removeAllAudio, removeAudio } from '@/services/audio-storage';
@@ -74,6 +75,8 @@ type AppValue = {
   items: InboxItem[];
   recordings: Recording[];
   usage: Usage;
+  /** Pro copy waits until a store or gift read confirms it. */
+  plan: PlanStatus;
   /** Active admin gift. Null when there is no gift. A failed read keeps the previous value. */
   giftUntil: string | null;
   draft: Draft | null;
@@ -547,19 +550,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Renewals, expiries, and purchases made elsewhere update the plan without a restart.
   useEffect(() => {
     if (mode !== 'supabase') return;
-    return onProChange((isPro) => {
-      storePro.current = isPro;
-      setEntitlement((current) => ({
-        storeRead: isPro ? 'pro' : 'free',
-        gift: current?.gift ?? 'unknown',
-      }));
-      setUsage((current) =>
-        current.isPro === isPro ? current : { ...current, isPro, limit: isPro ? recordingLimit(true) : current.limit },
-      );
-      if (!isPro) return;
-      void reportObservedPremium(null, null).then((startedAt) => {
-        rememberPremiumStart(startedAt, profile.timezone, setProfile, setUsage);
-      });
+    return onProChange((reported) => {
+      void (async () => {
+        // A renewal listener can fire with a stale customer before the real one arrives.
+        // Upgrade only after a fresh read agrees, so a free account does not flash Pro.
+        const confirmed = reported ? await readStorePro() : false;
+        if (confirmed == null) return;
+        const isPro = confirmed === true;
+        storePro.current = isPro;
+        setEntitlement((current) => ({
+          storeRead: isPro ? 'pro' : 'free',
+          gift: current?.gift ?? 'unknown',
+        }));
+        setUsage((current) =>
+          current.isPro === isPro ? current : { ...current, isPro, limit: isPro ? recordingLimit(true) : current.limit },
+        );
+        if (!isPro) return;
+        void reportObservedPremium(null, null).then((startedAt) => {
+          rememberPremiumStart(startedAt, profile.timezone, setProfile, setUsage);
+        });
+      })();
     });
   }, [mode, profile.timezone]);
 
@@ -719,6 +729,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       items,
       recordings,
       usage,
+      plan: confirmedPlan({
+        mode,
+        usageIsPro: usage.isPro,
+        storeRead: entitlement?.storeRead ?? null,
+        gift: entitlement?.gift ?? null,
+      }),
       giftUntil,
       draft,
       voiceActions,
@@ -1674,6 +1690,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const result = await purchaseOffer(plan);
         if (result.isPro) {
           storePro.current = true;
+          setEntitlement((current) => ({ storeRead: 'pro', gift: current?.gift ?? 'inactive' }));
           refreshUsage(usage.count, true);
           if (mode === 'supabase') {
             void reportObservedPremium(plan, null, true).then((startedAt) => {
@@ -1687,6 +1704,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const result = await restorePurchases();
         if (result.isPro) {
           storePro.current = true;
+          setEntitlement((current) => ({ storeRead: 'pro', gift: current?.gift ?? 'inactive' }));
           refreshUsage(usage.count, true);
           if (mode === 'supabase') {
             void reportObservedPremium(null, null).then((startedAt) => {
@@ -1714,6 +1732,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ready,
     recordings,
     snapshotDemo,
+    entitlement,
     giftUntil,
     usage,
     user,

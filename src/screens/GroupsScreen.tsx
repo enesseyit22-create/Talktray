@@ -5,10 +5,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Aurora } from '@/components/Aurora';
 import { ConfirmDelete } from '@/components/ConfirmDelete';
+import { MemberChip } from '@/components/MemberChip';
 import { AppText, EmptyState, Field, GlassCard, PrimaryButton } from '@/components/ui/primitives';
 import { useApp } from '@/data/AppProvider';
 import { useI18n } from '@/i18n';
 import { classifyCircleError } from '@/lib/circle-error';
+import { assignMemberTones } from '@/lib/member-color';
 import { formatInviteCode, inviteLink, normalizeInviteCode } from '@/services/shared-lists';
 import {
   createCircle,
@@ -19,12 +21,6 @@ import {
   type CircleBoard,
 } from '@/services/circles';
 import { useTheme } from '@/theme/ThemeProvider';
-
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean).slice(0, 2);
-  const letters = parts.map((part) => part[0]?.toUpperCase() ?? '').join('');
-  return letters || '?';
-}
 
 export function GroupsScreen() {
   const { t } = useI18n();
@@ -178,7 +174,7 @@ function GroupCard({
   const { colors } = useTheme();
   const codeRef = useRef<TextInput>(null);
   const pretty = formatInviteCode(group.inviteCode);
-  const shown = group.members.slice(0, 4);
+  const tones = assignMemberTones(group.members.map((member) => member.userId));
   return (
     <GlassCard style={{ gap: 12 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -203,35 +199,21 @@ function GroupCard({
           </AppText>
         </View>
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        {shown.map((member) => (
-          <View
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {group.members.map((member) => (
+          <MemberChip
             key={member.userId}
-            accessibilityLabel={member.displayName || t('shared.someone')}
-            style={{
-              width: 36,
-              height: 36,
-              borderRadius: 18,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: colors.primary,
-            }}
-          >
-            <AppText size={12} weight="bold" color={colors.onPrimary}>
-              {initials(member.displayName)}
-            </AppText>
-          </View>
+            userId={member.userId}
+            name={member.displayName}
+            fallback={t('shared.someone')}
+            tone={tones.get(member.userId)}
+          />
         ))}
-        {group.members.length > shown.length ? (
-          <AppText size={13} color={colors.muted}>
-            +{group.members.length - shown.length}
-          </AppText>
-        ) : null}
       </View>
       <AppText weight="semibold">{t('groups.lists')}</AppText>
       {group.lists.length === 0 ? <AppText color={colors.muted}>{t('groups.noLists')}</AppText> : null}
       {group.lists.map((list) => (
-        <Pressable key={list.id} accessibilityRole="button" onPress={() => onOpenList(list.id)} style={{ minHeight: 44, justifyContent: 'center' }}>
+        <Pressable key={list.id} accessibilityRole="button" onPress={() => onOpenList(list.id)} style={{ minHeight: 48, justifyContent: 'center' }}>
           <AppText weight="semibold" color={colors.primary}>
             {list.name}
           </AppText>

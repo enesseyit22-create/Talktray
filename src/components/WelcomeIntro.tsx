@@ -38,7 +38,9 @@ function roundFrame(frame: SplashFrame): SplashFrame {
 /**
  * First frame copies the native splash (full-screen color, same logo, same
  * box). The native splash stays up until that frame has laid out and the
- * image has loaded, then the welcome motion starts from that frame.
+ * image has loaded. Only then does the logo travel into the welcome stack
+ * and the TalkTray letters play, the same logo-plus-name intro as before
+ * the native-splash match.
  */
 export function WelcomeIntro() {
   const { t } = useI18n();
@@ -48,12 +50,21 @@ export function WelcomeIntro() {
   const slotRef = useRef<View>(null);
   const hidden = useRef(false);
   const [scheme, setScheme] = useState(Appearance.getColorScheme());
-  const [splashBox, setSplashBox] = useState<SplashFrame | null>(null);
+  const [splashBox, setSplashBox] = useState<SplashFrame | null>(() => {
+    const screen = Dimensions.get('screen');
+    return roundFrame(
+      splashLogoFrame({
+        screenWidth: screen.width || Dimensions.get('window').width,
+        screenHeight: screen.height || Dimensions.get('window').height,
+      }),
+    );
+  });
   const [slotBox, setSlotBox] = useState<SplashFrame | null>(null);
   const [imageLoaded, setImageLoaded] = useState(false);
   const [skipIntro, setSkipIntro] = useState(() => hasPendingRecord());
   const [phase, setPhase] = useState<Phase>('match');
   const [traveling, setTraveling] = useState(false);
+  const [showName, setShowName] = useState(false);
   const progress = useSharedValue(0);
   const veil = useSharedValue(1);
   const left = useSharedValue(0);
@@ -122,7 +133,6 @@ export function WelcomeIntro() {
     if (phase !== 'match' || !splashBox || !imageLoaded || !slotBox) return;
     let cancel = false;
     let inner = 0;
-    let motion = 0;
     const outer = requestAnimationFrame(() => {
       inner = requestAnimationFrame(() => {
         if (cancel) return;
@@ -134,20 +144,7 @@ export function WelcomeIntro() {
         setTraveling(true);
         void hideNative().then(() => {
           if (cancel) return;
-          if (skipIntro) {
-            setPhase('leave');
-            return;
-          }
-          setPhase('play');
-          motion = requestAnimationFrame(() => {
-            if (cancel) return;
-            const easing = Easing.out(Easing.cubic);
-            left.value = withTiming(slotBox.left, { duration: MOVE_MS, easing });
-            top.value = withTiming(slotBox.top, { duration: MOVE_MS, easing });
-            boxW.value = withTiming(slotBox.width, { duration: MOVE_MS, easing });
-            boxH.value = withTiming(slotBox.height, { duration: MOVE_MS, easing });
-            progress.value = withTiming(1, { duration: MOVE_MS, easing });
-          });
+          setPhase(skipIntro ? 'leave' : 'play');
         });
       });
     });
@@ -155,15 +152,36 @@ export function WelcomeIntro() {
       cancel = true;
       cancelAnimationFrame(outer);
       if (inner) cancelAnimationFrame(inner);
-      if (motion) cancelAnimationFrame(motion);
     };
-  }, [boxH, boxW, hideNative, imageLoaded, left, phase, progress, skipIntro, slotBox, splashBox, top]);
+  }, [boxH, boxW, hideNative, imageLoaded, left, phase, skipIntro, slotBox, splashBox, top]);
+
+  useEffect(() => {
+    if (phase !== 'play' || !slotBox) return;
+    // Start on the next frame so the phase change cannot cancel this animation.
+    const frame = requestAnimationFrame(() => {
+      const easing = Easing.out(Easing.cubic);
+      left.value = withTiming(slotBox.left, { duration: MOVE_MS, easing });
+      top.value = withTiming(slotBox.top, { duration: MOVE_MS, easing });
+      boxW.value = withTiming(slotBox.width, { duration: MOVE_MS, easing });
+      boxH.value = withTiming(slotBox.height, { duration: MOVE_MS, easing });
+      progress.value = withTiming(1, { duration: MOVE_MS, easing });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [boxH, boxW, left, phase, progress, slotBox, top]);
 
   useEffect(() => {
     if (phase !== 'play') return;
+    // The logo travels onto the Aurora first. The TalkTray letters start only
+    // after that, so the matched native frame never shows the wordmark.
+    const name = setTimeout(() => setShowName(true), MOVE_MS);
+    return () => clearTimeout(name);
+  }, [phase]);
+
+  useEffect(() => {
+    if (!showName) return;
     const hold = setTimeout(() => setPhase('leave'), HOLD_MS);
     return () => clearTimeout(hold);
-  }, [phase]);
+  }, [showName]);
 
   useEffect(() => {
     if (!skipIntro || phase === 'match' || phase === 'leave' || phase === 'gone') return;
@@ -223,19 +241,20 @@ export function WelcomeIntro() {
             <Logo
               size={WELCOME_MARK}
               layout="stack"
-              play={phase === 'play'}
+              play={showName}
+              concealWordmark
               showMark={false}
               slotRef={slotRef}
               onSlotLayout={measure}
             />
-            <AppText color={colors.muted} style={styles.subtitle}>
+            <AppText color={colors.muted} style={[styles.subtitle, { opacity: showName ? 1 : 0 }]}>
               {t('greet.subtitle')}
             </AppText>
           </View>
         </Animated.View>
         {splashStyle ? (
           <Animated.View pointerEvents="none" style={[styles.logo, traveling ? logoStyle : splashStyle]}>
-            {phase === 'play' && splashBox ? <WelcomeRipples size={splashBox.width * 0.92} play /> : null}
+            {showName ? <WelcomeRipples size={WELCOME_MARK * 0.92} play /> : null}
             <Image
               source={mark}
               resizeMode="contain"

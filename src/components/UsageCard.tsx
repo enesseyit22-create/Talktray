@@ -11,6 +11,7 @@ import { formatGrantDate, isLifetimeGrant, overrideIsActive } from '@/lib/pro-gr
 import { factsFromRecordings, factsFromRpc, giftUntilFromRpc, nextMonthReset, resetsAtFromRpc, usageMeter, usageProgress, type UsageFacts } from '@/lib/usage-meter';
 import { parseUsageInstant, usageAnchor, usagePeriodStart } from '../../shared/parse/period';
 import { PRO_FAIR_USE_RECORDINGS } from '../../shared/parse/quota';
+import { usageHeadline } from '@/lib/usage-label';
 import { useTheme } from '@/theme/ThemeProvider';
 
 export function UsageCard() {
@@ -64,15 +65,16 @@ export function UsageCard() {
   const remoteGift = remote?.stamp === stamp ? remote.gift : undefined;
   const giftUntil = overrideIsActive(app.giftUntil) ? app.giftUntil : overrideIsActive(remoteGift) ? remoteGift : app.giftUntil ?? remoteGift ?? null;
   const gifted = overrideIsActive(giftUntil);
-  const pro = app.usage.isPro || gifted;
+  const headline = usageHeadline({ plan: app.plan, count: base.completedMonth, limit: app.usage.limit });
+  const pro = headline.kind === 'pro';
   const facts: UsageFacts = pro
     ? { ...base, proMonthLimit: PRO_FAIR_USE_RECORDINGS }
-    : { ...base, freeMonthLimit: app.usage.limit > 100_000 ? null : app.usage.limit };
+    : { ...base, freeMonthLimit: headline.kind === 'free' ? headline.limit : app.usage.limit > 100_000 ? null : app.usage.limit };
   const meter = usageMeter(pro, facts);
-  const label = pro && meter.kind === 'month'
-    ? t('usage.proFair', { count: meter.count, limit: meter.limit })
-    : meter.kind === 'trial'
-      ? t('usage.trial', { count: meter.count, limit: meter.limit })
+  const label = headline.kind === 'pending'
+    ? null
+    : pro && meter.kind === 'month'
+      ? t('usage.proFair', { count: meter.count, limit: meter.limit })
       : meter.kind === 'open'
         ? t('usage.monthOpen', { count: meter.count })
         : t('usage.month', { count: meter.count, limit: meter.limit });
@@ -90,10 +92,19 @@ export function UsageCard() {
   }).format(reset);
   const width = `${Math.round(usageProgress(meter) * 100)}%` as const;
 
+  if (headline.kind === 'pending' || !label) {
+    return (
+      <GlassCard style={{ gap: 8 }}>
+        <View style={{ width: 160, height: 16, borderRadius: 8, backgroundColor: colors.field }} />
+        <View style={{ height: 8, borderRadius: 99, backgroundColor: colors.field }} />
+      </GlassCard>
+    );
+  }
+
   return (
     <GlassCard style={{ gap: 8 }}>
-      {giftLine ? <AppText weight="semibold">{giftLine}</AppText> : null}
-      {giftLine ? (
+      {pro && giftLine ? <AppText weight="semibold">{giftLine}</AppText> : null}
+      {pro && giftLine ? (
         <AppText size={12} color={colors.muted}>
           {t('usage.giftedNote')}
         </AppText>

@@ -45,14 +45,14 @@ export function GlassTabBar({ state, navigation }: TabBarProps) {
   const capture = useCapture();
   const stage = useProcessingStage(capture.busy && !capture.isRecording);
   const barHeight = tabBarBlockHeight(PixelRatio.getFontScale());
-  const tabs = state.routes.filter((route) => route.name !== 'record');
+  const tabs = state.routes.filter((route) => route.name !== 'record' && route.name !== 'inbox');
   const mid = Math.ceil(tabs.length / 2);
   const cluster = recordClusterWidth(Math.max(0, width - 32), CAPTURE_SIZE, Math.max(tabs.length, 1));
   const columnHeight = CAPTURE_SIZE / 2 + barHeight;
   const renderTab = (route: TabRoute) => {
     const index = state.routes.findIndex((item) => item.key === route.key);
     const focused = state.index === index;
-    const label = t(`tabs.${route.name === 'home' ? 'inbox' : route.name}`);
+    const label = t(`tabs.${route.name}`);
     const Icon = ICONS[route.name as keyof typeof ICONS] ?? House;
     const onPress = () => {
       haptic('select');
@@ -62,9 +62,11 @@ export function GlassTabBar({ state, navigation }: TabBarProps) {
     return (
       <Pressable key={route.key} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.slot}>
         <Icon color={focused ? colors.tabActive : colors.tab} size={22} strokeWidth={focused ? 2.5 : 2.1} />
-        <AppText size={11} weight="semibold" numberOfLines={1} color={focused ? colors.tabActive : colors.tab} style={styles.label}>
-          {label}
-        </AppText>
+        <View style={styles.labelBox}>
+          <AppText size={11} weight="semibold" numberOfLines={2} color={focused ? colors.tabActive : colors.tab} style={styles.label}>
+            {label}
+          </AppText>
+        </View>
       </Pressable>
     );
   };
@@ -125,7 +127,8 @@ const styles = StyleSheet.create({
     overflow: 'visible',
   },
   slot: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 4, minWidth: 44, minHeight: 48, paddingHorizontal: 2 },
-  label: { textAlign: 'center', alignSelf: 'stretch' },
+  labelBox: { height: 26, alignSelf: 'stretch', justifyContent: 'center' },
+  label: { textAlign: 'center', lineHeight: 13 },
   captureColumn: {
     position: 'absolute',
     left: 0,
