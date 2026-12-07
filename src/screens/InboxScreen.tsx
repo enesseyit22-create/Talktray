@@ -158,12 +158,15 @@ export function InboxScreen() {
             <AppText size={28} weight="extrabold" numberOfLines={2}>
               {profile.displayName ? t('greet.hello', { greeting, name: profile.displayName }) : greeting}
             </AppText>
-            <Pressable accessibilityRole="button" accessibilityLabel={t('stats.streak', { count: streak })} onPress={() => router.push('/stats')} style={{ minHeight: 32, justifyContent: 'center', alignSelf: 'flex-start' }}>
-              <AppText size={13} weight="semibold" color={colors.muted}>
-                {t('stats.streak', { count: streak })}
-                {milestone ? ` · ${t('stats.milestone', { count: milestone })}` : ''}
-              </AppText>
-            </Pressable>
+            {/* A zero streak reads as a scolding. Show it once there is one. */}
+            {streak > 0 ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={t('stats.streak', { count: streak })} onPress={() => router.push('/stats')} style={{ minHeight: 32, justifyContent: 'center', alignSelf: 'flex-start' }}>
+                <AppText size={13} weight="semibold" color={colors.muted}>
+                  {t('stats.streak', { count: streak })}
+                  {milestone ? ` · ${t('stats.milestone', { count: milestone })}` : ''}
+                </AppText>
+              </Pressable>
+            ) : null}
           </View>
           <UsageChip line={usageLine} />
           <Pressable
@@ -203,88 +206,6 @@ export function InboxScreen() {
         <CaptureTools />
         {showExamples && !listEmpty ? <ExampleLinks /> : null}
         <SearchBar value={query} onChangeText={setQuery} />
-        {searching ? null : (
-          <>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <Pressable
-              onPress={() => router.push('/lists')}
-              accessibilityRole="button"
-              accessibilityLabel={familyList?.name || t('home.familyTitle')}
-              style={{ flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10 }}
-            >
-              <Users color={colors.primary} size={18} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <AppText weight="semibold" numberOfLines={1}>
-                  {familyList?.name || t('home.familyTitle')}
-                </AppText>
-                <AppText size={12} color={colors.muted} numberOfLines={1}>
-                  {t('home.familyBody')}
-                </AppText>
-              </View>
-              {familyList ? (
-                <AppText size={13} weight="bold" color={colors.primary}>
-                  {formatInviteCode(familyList.inviteCode).slice(0, 4)}
-                </AppText>
-              ) : null}
-              <ChevronRight color={colors.soft} size={16} />
-            </Pressable>
-            <Pressable
-              onPress={shareFamily}
-              accessibilityRole="button"
-              accessibilityLabel={t('home.familyShare')}
-              style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
-            >
-              <Share2 color={colors.primary} size={18} />
-            </Pressable>
-          </View>
-          {tip ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <AppText size={13} color={colors.muted} style={{ flex: 1 }}>
-                {t('tips.round3')}
-              </AppText>
-              <Pressable
-                onPress={() => {
-                  void AsyncStorage.setItem('talktray.tip.round3', '1');
-                  setTip(false);
-                }}
-                accessibilityRole="button"
-                style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 4 }}
-              >
-                <AppText size={13} weight="semibold" color={colors.primary}>
-                  {t('tips.dismiss')}
-                </AppText>
-              </Pressable>
-            </View>
-          ) : null}
-          <View
-            style={{
-              flexDirection: 'row',
-              borderRadius: 14,
-              borderWidth: 1,
-              borderColor: colors.glassBorder,
-              overflow: 'hidden',
-            }}
-          >
-            <Pressable
-              onPress={() => router.push('/groups')}
-              accessibilityRole="button"
-              style={{ flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}
-            >
-              <Users color={colors.text} size={16} />
-              <AppText weight="semibold">{t('groups.open')}</AppText>
-            </Pressable>
-            <View style={{ width: 1, backgroundColor: colors.glassBorder }} />
-            <Pressable
-              onPress={() => router.push('/archive')}
-              accessibilityRole="button"
-              style={{ flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}
-            >
-              <Archive color={colors.text} size={16} />
-              <AppText weight="semibold">{t('archive.open')}</AppText>
-            </Pressable>
-          </View>
-          </>
-        )}
         {searching ? (
           <View style={{ gap: 10 }}>
             <AppText weight="bold" size={18}>
@@ -390,6 +311,85 @@ export function InboxScreen() {
               />
             ))
           )}
+          {/* Lists, groups and archive sit below the day's items, so the list is the first thing under the record button. */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Pressable
+              onPress={() => router.push('/lists')}
+              accessibilityRole="button"
+              accessibilityLabel={familyList?.name || t('home.familyTitle')}
+              style={{ flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10 }}
+            >
+              <Users color={colors.primary} size={18} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <AppText weight="semibold" numberOfLines={1}>
+                  {familyList?.name || t('home.familyTitle')}
+                </AppText>
+                <AppText size={12} color={colors.muted} numberOfLines={1}>
+                  {t('home.familyBody')}
+                </AppText>
+              </View>
+              {familyList ? (
+                <AppText size={13} weight="bold" color={colors.primary}>
+                  {formatInviteCode(familyList.inviteCode).slice(0, 4)}
+                </AppText>
+              ) : null}
+              <ChevronRight color={colors.soft} size={16} />
+            </Pressable>
+            <Pressable
+              onPress={shareFamily}
+              accessibilityRole="button"
+              accessibilityLabel={t('home.familyShare')}
+              style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Share2 color={colors.primary} size={18} />
+            </Pressable>
+          </View>
+          {tip ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <AppText size={13} color={colors.muted} style={{ flex: 1 }}>
+                {t('tips.round3')}
+              </AppText>
+              <Pressable
+                onPress={() => {
+                  void AsyncStorage.setItem('talktray.tip.round3', '1');
+                  setTip(false);
+                }}
+                accessibilityRole="button"
+                style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 4 }}
+              >
+                <AppText size={13} weight="semibold" color={colors.primary}>
+                  {t('tips.dismiss')}
+                </AppText>
+              </Pressable>
+            </View>
+          ) : null}
+          <View
+            style={{
+              flexDirection: 'row',
+              borderRadius: 14,
+              borderWidth: 1,
+              borderColor: colors.glassBorder,
+              overflow: 'hidden',
+            }}
+          >
+            <Pressable
+              onPress={() => router.push('/groups')}
+              accessibilityRole="button"
+              style={{ flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+            >
+              <Users color={colors.text} size={16} />
+              <AppText weight="semibold">{t('groups.open')}</AppText>
+            </Pressable>
+            <View style={{ width: 1, backgroundColor: colors.glassBorder }} />
+            <Pressable
+              onPress={() => router.push('/archive')}
+              accessibilityRole="button"
+              style={{ flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+            >
+              <Archive color={colors.text} size={16} />
+              <AppText weight="semibold">{t('archive.open')}</AppText>
+            </Pressable>
+          </View>
           <View style={{ gap: 4 }}>
             {weekOpen ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

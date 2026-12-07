@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { AppState, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,24 +10,10 @@ import { useI18n } from '@/i18n';
 import { intlLocale } from '@/i18n/locale';
 import { parseFreeLimits, type FreeLimits } from '@/lib/free-limits';
 import { accessView, type AccessFacts } from '@/lib/admin-access';
+import { dashboardFromLegacy, type Dashboard } from '@/lib/admin-dashboard';
 import type { ProPlan } from '@/lib/pro-override';
 import { supabase } from '@/lib/supabase';
 import { useTheme } from '@/theme/ThemeProvider';
-
-type Stats = {
-  users_total: number;
-  users_today: number;
-  users_7d: number;
-  users_30d: number;
-  recordings_total: number;
-  recordings_today: number;
-  failures_24h: number;
-  failures_7d: number;
-  items_by_type: Record<string, number>;
-  pro_active: number;
-  dau: number;
-  active_7d: number;
-};
 
 type AccessRow = AccessFacts & {
   id: string;
@@ -57,62 +43,113 @@ type FailedRecording = {
 
 const ITEM_TYPES = ['task', 'reminder', 'event', 'shopping', 'note'] as const;
 const PAGE = 40;
+/** The phone beats every 60 s. 150 s leaves room for one missed beat. */
+const ONLINE_WINDOW_SECONDS = 150;
+const DASHBOARD_REFRESH_MS = 30_000;
+const ONLINE_REFRESH_MS = 10_000;
 
-function Fold({
+function Section({
   title,
-  summary,
+  hint,
   open = false,
+  badge,
   children,
 }: {
   title: string;
-  summary?: string;
+  hint?: string;
   open?: boolean;
+  badge?: string;
   children: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(open);
   const { colors } = useTheme();
   return (
-    <View style={{ gap: 10 }}>
+    <GlassCard style={{ gap: 12 }}>
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
         onPress={() => setExpanded((value) => !value)}
-        style={{ minHeight: 48, justifyContent: 'center' }}
+        style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10 }}
       >
-        <AppText size={18} weight="extrabold">
-          {`${expanded ? '▾' : '▸'} ${title}`}
-        </AppText>
-        {!expanded && summary ? (
-          <AppText size={13} color={colors.muted}>
-            {summary}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <AppText size={17} weight="extrabold">
+            {title}
+          </AppText>
+          {hint && !expanded ? (
+            <AppText size={13} color={colors.muted} numberOfLines={2}>
+              {hint}
+            </AppText>
+          ) : null}
+        </View>
+        {badge ? (
+          <AppText size={15} weight="bold" color={colors.primary}>
+            {badge}
           </AppText>
         ) : null}
+        <AppText size={18} color={colors.muted}>
+          {expanded ? '−' : '+'}
+        </AppText>
       </Pressable>
       {expanded ? children : null}
-    </View>
+    </GlassCard>
   );
 }
 
-function MemberCard({ name, subtitle, children }: { name: string; subtitle: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+function Tile({ value, label, tone }: { value: number | string; label: string; tone?: string }) {
   const { colors } = useTheme();
   return (
-    <GlassCard style={{ gap: 8 }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        onPress={() => setOpen((value) => !value)}
-        style={{ minHeight: 48, justifyContent: 'center' }}
-      >
-        <AppText weight="bold">{`${open ? '▾' : '▸'} ${name}`}</AppText>
-        {open ? null : (
-          <AppText size={13} color={colors.muted} numberOfLines={2}>
-            {subtitle}
-          </AppText>
-        )}
-      </Pressable>
-      {open ? children : null}
+    <GlassCard padding={14} style={{ flexGrow: 1, flexBasis: '46%', minWidth: 0, gap: 2 }}>
+      <AppText size={28} weight="extrabold" color={tone ?? colors.text}>
+        {String(value)}
+      </AppText>
+      <AppText size={13} color={colors.muted} numberOfLines={2}>
+        {label}
+      </AppText>
     </GlassCard>
+  );
+}
+
+/** Fourteen bars, one per day, newest on the right. Pure views, no chart library. */
+function DayBars({ days, locale, timeZone }: { days: Dashboard['daily']; locale: string; timeZone: string }) {
+  const { colors } = useTheme();
+  const max = Math.max(1, ...days.map((day) => day.opened));
+  const weekday = new Intl.DateTimeFormat(intlLocale(locale as never), { weekday: 'narrow', timeZone: 'UTC' });
+  return (
+    <View style={{ gap: 6 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: 120, gap: 4 }}>
+        {days.map((day, index) => {
+          const last = index === days.length - 1;
+          const height = Math.max(4, Math.round((day.opened / max) * 96));
+          return (
+            <View key={day.day} style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 2 }}>
+              <AppText size={11} weight="semibold" color={last ? colors.primary : colors.muted}>
+                {day.opened ? String(day.opened) : ''}
+              </AppText>
+              <View
+                accessibilityLabel={`${day.day}: ${day.opened}`}
+                style={{
+                  width: '100%',
+                  height,
+                  borderRadius: 6,
+                  backgroundColor: day.opened ? colors.primary : colors.glassBorder,
+                  opacity: last ? 1 : 0.55,
+                }}
+              />
+            </View>
+          );
+        })}
+      </View>
+      <View style={{ flexDirection: 'row', gap: 4 }}>
+        {days.map((day) => (
+          <AppText key={day.day} size={10} color={colors.soft} style={{ flex: 1, textAlign: 'center' }}>
+            {weekday.format(new Date(`${day.day}T12:00:00Z`))}
+          </AppText>
+        ))}
+      </View>
+      <AppText size={11} color={colors.soft}>
+        {timeZone}
+      </AppText>
+    </View>
   );
 }
 
@@ -121,7 +158,8 @@ export function AdminScreen() {
   const { colors } = useTheme();
   const { profile } = useApp();
   const insets = useSafeAreaInsets();
-  const [stats, setStats] = useState<Stats | null>(null);
+  const [dashboard, setDashboard] = useState<Dashboard | null>(null);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [failures, setFailures] = useState<FailedRecording[]>([]);
   const [query, setQuery] = useState('');
@@ -152,19 +190,32 @@ export function AdminScreen() {
   const [pushNotice, setPushNotice] = useState<string | null>(null);
   const [pushing, setPushing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const request = useRef(0);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const timeZone = profile.timezone || 'Europe/Istanbul';
 
   const stamp = (iso: string | null) => {
     if (!iso) return '—';
     return new Intl.DateTimeFormat(intlLocale(locale), {
-      timeZone: profile.timezone,
+      timeZone,
       month: 'short',
       day: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
     }).format(new Date(iso));
   };
+
+  const clock = (date: Date) =>
+    new Intl.DateTimeFormat(intlLocale(locale), { timeZone, hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(date);
+
+  const ago = (iso: string) => {
+    const minutes = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60_000));
+    return minutes < 1 ? t('admin.agoNow') : t('admin.agoMin', { count: minutes });
+  };
+
+  const platformName = (platform: string | null) =>
+    platform === 'ios' ? 'iPhone' : platform === 'android' ? 'Android' : platform === 'web' ? 'Web' : '—';
 
   const applyLimits = (value: unknown) => {
     const parsed = parseFreeLimits(value);
@@ -182,6 +233,27 @@ export function AdminScreen() {
     if (data) applyLimits(data.value);
   }, []);
 
+  /** The numbers at the top. Falls back to the older admin_stats if the server is not updated yet. */
+  const loadDashboard = useCallback(async () => {
+    const fresh = await supabase.rpc('admin_dashboard', { p_tz: timeZone });
+    if (!fresh.error && fresh.data && typeof fresh.data === 'object') {
+      setDashboard(fresh.data as Dashboard);
+      setUpdatedAt(new Date());
+      setNow(Date.now());
+      return true;
+    }
+    const legacy = await supabase.rpc('admin_stats');
+    if (legacy.error || !legacy.data) return false;
+    setDashboard(dashboardFromLegacy(legacy.data as Record<string, unknown>, timeZone));
+    setUpdatedAt(new Date());
+    return true;
+  }, [timeZone]);
+
+  const loadActive = useCallback(async () => {
+    const { data, error: activeError } = await supabase.rpc('admin_active_users', { p_within_seconds: ONLINE_WINDOW_SECONDS });
+    if (!activeError) setActiveUsers((data ?? []) as ActiveUser[]);
+  }, []);
+
   const load = useCallback(
     async (nextQuery: string, nextOffset: number, replace: boolean) => {
       const ticket = ++request.current;
@@ -193,34 +265,26 @@ export function AdminScreen() {
         return;
       }
       setAllowed(true);
-      const [statsResult, usersResult, failedResult] = await Promise.all([
-        supabase.rpc('admin_stats'),
+      const [dashboardOk, usersResult, failedResult] = await Promise.all([
+        replace && nextOffset === 0 ? loadDashboard() : Promise.resolve(true),
         supabase.rpc('admin_recent_users', { p_search: nextQuery, p_limit: PAGE, p_offset: nextOffset }),
         supabase.rpc('admin_failed_recordings', { p_limit: PAGE }),
       ]);
       if (ticket !== request.current) return;
-      if (statsResult.error || usersResult.error || failedResult.error) {
+      if (!dashboardOk || usersResult.error || failedResult.error) {
         setError(t('admin.error'));
         return;
       }
       setError(null);
-      setStats(statsResult.data as Stats);
       const page = (usersResult.data ?? []) as AdminUser[];
       setUsers((current) => (replace ? page : [...current, ...page]));
       setHasMore(page.length === PAGE);
       setOffset(nextOffset);
       setFailures((failedResult.data ?? []) as FailedRecording[]);
-      const activeResult = await supabase.rpc('admin_active_users', { p_within_seconds: 90 });
-      if (ticket !== request.current) return;
-      if (!activeResult.error) setActiveUsers((activeResult.data ?? []) as ActiveUser[]);
+      void loadActive();
     },
-    [t],
+    [loadActive, loadDashboard, t],
   );
-
-  const loadActive = useCallback(async () => {
-    const { data, error: activeError } = await supabase.rpc('admin_active_users', { p_within_seconds: 90 });
-    if (!activeError) setActiveUsers((data ?? []) as ActiveUser[]);
-  }, []);
 
   const grantPro = async (userId: string, plan: ProPlan) => {
     if (busyUser) return;
@@ -306,13 +370,13 @@ export function AdminScreen() {
       }
       void load('', 0, true);
       void loadLimits();
-      void supabase.rpc('admin_blocked_users').then(({ data }) => {
+      void supabase.rpc('admin_blocked_users').then(({ data: rows }) => {
         const map: Record<string, string> = {};
-        for (const row of (data ?? []) as { id: string; blocked_at: string }[]) map[row.id] = row.blocked_at;
+        for (const row of (rows ?? []) as { id: string; blocked_at: string }[]) map[row.id] = row.blocked_at;
         setBlocked(map);
       });
-      void supabase.rpc('admin_family_groups').then(({ data }) => {
-        if (Array.isArray(data)) setFamilies(data as { id: string; name: string; owner: string; members: number; items: number }[]);
+      void supabase.rpc('admin_family_groups').then(({ data: rows }) => {
+        if (Array.isArray(rows)) setFamilies(rows as { id: string; name: string; owner: string; members: number; items: number }[]);
       });
     });
     return () => {
@@ -320,18 +384,44 @@ export function AdminScreen() {
     };
   }, [load, loadLimits, t]);
 
+  // Live: who is in the app now (realtime + every 10 s), and the numbers every 30 s.
+  // Paused while the admin's own app is in the background.
   useEffect(() => {
     if (!allowed) return;
-    const timer = setInterval(() => void loadActive(), 5_000);
+    let onlineTimer: ReturnType<typeof setInterval> | undefined;
+    let dashboardTimer: ReturnType<typeof setInterval> | undefined;
+    let clockTimer: ReturnType<typeof setInterval> | undefined;
+    const startTimers = () => {
+      if (onlineTimer) return;
+      void loadActive();
+      void loadDashboard();
+      onlineTimer = setInterval(() => void loadActive(), ONLINE_REFRESH_MS);
+      dashboardTimer = setInterval(() => void loadDashboard(), DASHBOARD_REFRESH_MS);
+      clockTimer = setInterval(() => setNow(Date.now()), 15_000);
+    };
+    const stopTimers = () => {
+      if (onlineTimer) clearInterval(onlineTimer);
+      if (dashboardTimer) clearInterval(dashboardTimer);
+      if (clockTimer) clearInterval(clockTimer);
+      onlineTimer = undefined;
+      dashboardTimer = undefined;
+      clockTimer = undefined;
+    };
+    if (AppState.currentState === 'active') startTimers();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') startTimers();
+      else stopTimers();
+    });
     const channel = supabase
       .channel('admin-presence')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'user_presence' }, () => void loadActive())
       .subscribe();
     return () => {
-      clearInterval(timer);
+      stopTimers();
+      sub.remove();
       void supabase.removeChannel(channel);
     };
-  }, [allowed, loadActive]);
+  }, [allowed, loadActive, loadDashboard]);
 
   const refresh = async () => {
     setRefreshing(true);
@@ -340,7 +430,7 @@ export function AdminScreen() {
   };
 
   const personName = (person: { display_name?: string | null; email: string | null; username: string | null; id: string }) =>
-    person.display_name || person.email || person.username || person.id;
+    person.display_name || person.username || person.email || person.id.slice(0, 8);
 
   const describe = (row: AccessFacts) => {
     const view = accessView(row);
@@ -363,11 +453,11 @@ export function AdminScreen() {
             view.usage.kind === 'fair' ? 'admin.usageFair' : view.usage.kind === 'trial' ? 'admin.usageTrial' : 'admin.usageMonth',
             { count: view.usage.count, limit: view.usage.limit ?? 0 },
           )} · ${t('admin.usageLeft', { count: view.usage.remaining ?? 0 })}`;
-    return { gift, store: view.store ? t('admin.storePro') : null, usage };
+    return { gift, store: view.store ? t('admin.storePro') : null, usage, isPro: view.store || (view.giftKnown && view.gift !== 'none') };
   };
 
   const grantChips = (userId: string) => (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
       {(['month', 'year', 'lifetime', 'revoke'] as const).map((plan) => (
         <Chip
           key={plan}
@@ -380,21 +470,8 @@ export function AdminScreen() {
     </View>
   );
 
-  const cards = stats
-    ? [
-        [t('admin.users'), stats.users_total],
-        [t('admin.usersToday'), stats.users_today],
-        [t('admin.users7d'), stats.users_7d],
-        [t('admin.users30d'), stats.users_30d],
-        [t('admin.dau'), stats.dau],
-        [t('admin.active7d'), stats.active_7d],
-        [t('admin.pro'), stats.pro_active],
-        [t('admin.recordings'), stats.recordings_total],
-        [t('admin.recordingsToday'), stats.recordings_today],
-        [t('admin.failures24h'), stats.failures_24h],
-        [t('admin.failures7d'), stats.failures_7d],
-      ]
-    : [];
+  const today = dashboard?.today;
+  const platforms = dashboard?.platforms_7d ?? {};
 
   return (
     <Aurora>
@@ -407,257 +484,214 @@ export function AdminScreen() {
           padding: 20,
           paddingTop: Math.max(insets.top, 16) + 8,
           paddingBottom: Math.max(insets.bottom, 16) + 24,
-          gap: 16,
+          gap: 14,
         }}
       >
-        <AppText size={32} weight="extrabold">
-          {t('admin.title')}
-        </AppText>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <AppText size={30} weight="extrabold">
+              {t('admin.title')}
+            </AppText>
+            {updatedAt ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.success }} />
+                <AppText size={13} color={colors.muted}>
+                  {t('admin.liveNote', { time: clock(updatedAt) })}
+                </AppText>
+              </View>
+            ) : null}
+          </View>
+          <Chip label={t('admin.refresh')} onPress={() => void refresh()} />
+        </View>
+
         {allowed === false ? <EmptyState title={t('admin.denied')} body={t('admin.deniedBody')} /> : null}
         {error && allowed !== false ? <AppText color={colors.danger}>{error}</AppText> : null}
-        {stats ? (
-          <Fold
-            title={t('admin.summary')}
-            open
-            summary={`${stats.users_total} · ${stats.pro_active} · ${stats.recordings_total}`}
-          >
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              {[
-                [t('admin.users'), stats.users_total],
-                [t('admin.pro'), stats.pro_active],
-                [t('admin.recordings'), stats.recordings_total],
-              ].map(([label, value]) => (
-                <GlassCard key={String(label)} padding={12} style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <AppText size={22} weight="extrabold">
-                    {String(value)}
-                  </AppText>
-                  <AppText size={12} color={colors.muted}>
-                    {label}
-                  </AppText>
-                </GlassCard>
-              ))}
-            </View>
-          </Fold>
-        ) : null}
-        {stats ? (
-          <Fold title={t('admin.stats')} summary={t('admin.items')}>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {cards.map(([label, value]) => (
-                <GlassCard key={String(label)} padding={12} style={{ flexGrow: 1, flexBasis: '46%', maxWidth: '100%', minWidth: 0, gap: 2 }}>
-                  <AppText size={22} weight="extrabold">
-                    {String(value)}
-                  </AppText>
-                  <AppText size={12} color={colors.muted}>
-                    {label}
-                  </AppText>
-                </GlassCard>
-              ))}
-            </View>
-            <GlassCard style={{ gap: 6 }}>
-              <AppText weight="bold">{t('admin.items')}</AppText>
-              {ITEM_TYPES.map((type) => (
-                <View key={type} style={{ flexDirection: 'row', justifyContent: 'space-between', minHeight: 28 }}>
-                  <AppText color={colors.muted}>{t(`types.${type}`)}</AppText>
-                  <AppText weight="semibold">{String(stats.items_by_type?.[type] ?? 0)}</AppText>
-                </View>
-              ))}
-            </GlassCard>
-          </Fold>
-        ) : null}
+
         {allowed ? (
-          <>
-            <Fold title={t('admin.limitsTitle')} summary={t('admin.limitsHint')}>
-            <GlassCard style={{ gap: 10 }}>
-              <AppText size={18} weight="extrabold">
-                {t('admin.limitsTitle')}
+          <GlassCard style={{ gap: 10 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <AppText size={40} weight="extrabold" color={activeUsers.length ? colors.success : colors.text}>
+                {String(activeUsers.length)}
               </AppText>
-              <AppText size={13} color={colors.muted}>
-                {t('admin.limitsHint')}
-              </AppText>
-              {(
-                [
-                  ['free_recordings_per_day', 'admin.perDay'],
-                  ['free_recordings_per_month', 'admin.perMonth'],
-                  ['free_max_seconds_per_recording', 'admin.maxSeconds'],
-                  ['free_max_items', 'admin.maxItems'],
-                ] as const
-              ).map(([key, label]) => (
-                <Field
-                  key={key}
-                  label={t(label)}
-                  value={limits[key]}
-                  onChangeText={(value) => setLimits((current) => ({ ...current, [key]: value.replace(/[^\d]/g, '') }))}
-                  autoCapitalize="none"
-                  placeholder={t('admin.unlimited')}
-                />
-              ))}
-              {limitMessage ? <AppText color={limitMessage === 'saved' ? colors.success : colors.danger}>{t(`admin.${limitMessage}`)}</AppText> : null}
-              <PrimaryButton
-                label={t('admin.saveLimits')}
-                loading={savingLimits}
-                onPress={() => {
-                  const payload = Object.fromEntries(
-                    (Object.keys(limits) as (keyof FreeLimits)[]).map((key) => [key, limits[key] === '' ? null : Number(limits[key])]),
-                  );
-                  setSavingLimits(true);
-                  setLimitMessage(null);
-                  void supabase.rpc('admin_set_free_limits', { p: payload }).then(({ error: saveError }) => {
-                    setSavingLimits(false);
-                    setLimitMessage(saveError ? 'saveFailed' : 'saved');
-                  });
-                }}
-              />
-            </GlassCard>
-            </Fold>
-            <Fold title={`${t('admin.live')} · ${activeUsers.length}`} summary={t('admin.pro')}>
-            <AppText size={18} weight="extrabold">
-              {t('admin.live')} · {activeUsers.length}
-            </AppText>
-            {activeUsers.length === 0 ? <EmptyState title={t('admin.liveEmpty')} body={t('admin.liveEmptyBody')} /> : null}
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <AppText size={17} weight="bold">
+                  {t('admin.onlineNow')}
+                </AppText>
+                <AppText size={13} color={colors.muted}>
+                  {t('admin.onlineNowBody')}
+                </AppText>
+              </View>
+            </View>
             {activeUsers.map((person) => {
               const access = describe(person);
               return (
-                <GlassCard key={person.id} style={{ gap: 2 }}>
-                  <AppText weight="bold">{personName(person)}</AppText>
-                  <AppText size={13} color={colors.muted}>
-                    {[person.username ? `@${person.username}` : null, person.platform].filter(Boolean).join(' · ')}
-                  </AppText>
-                  {access.gift ? <AppText size={13}>{access.gift}</AppText> : null}
-                  {access.store ? (
-                    <AppText size={13} color={colors.primary}>
-                      {access.store}
+                <View
+                  key={person.id}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40, borderTopWidth: 1, borderTopColor: colors.glassBorder, paddingTop: 8 }}
+                >
+                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.success }} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <AppText weight="semibold" numberOfLines={1}>
+                      {personName(person)}
+                      {access.isPro ? <AppText size={13} weight="bold" color={colors.primary}>{'  PRO'}</AppText> : null}
                     </AppText>
-                  ) : null}
-                  {access.usage ? (
-                    <AppText size={13} color={colors.muted}>
-                      {access.usage}
+                    <AppText size={12} color={colors.muted} numberOfLines={1}>
+                      {[platformName(person.platform), access.usage].filter(Boolean).join(' · ')}
                     </AppText>
-                  ) : null}
-                  <AppText size={12} color={colors.muted}>
-                    {t('admin.lastActive')}: {stamp(person.last_seen_at)}
-                  </AppText>
-                  {grantChips(person.id)}
-                </GlassCard>
-              );
-            })}
-            </Fold>
-            <Fold title={t('admin.members')} summary={t('admin.recentUsers')}>
-            <AppText size={18} weight="extrabold">
-              {t('admin.recentUsers')}
-            </AppText>
-            {proNotice ? <AppText size={13} color={proFailed ? colors.danger : colors.muted}>{proNotice}</AppText> : null}
-            <Field
-              label={t('admin.search')}
-              value={query}
-              onChangeText={(value) => {
-                setQuery(value);
-                if (searchTimer.current) clearTimeout(searchTimer.current);
-                searchTimer.current = setTimeout(() => void load(value, 0, true), 300);
-              }}
-              autoCapitalize="none"
-              placeholder={t('admin.search')}
-            />
-            {users.length === 0 ? <EmptyState title={t('admin.emptyUsers')} body={t('admin.emptyUsersBody')} /> : null}
-            {users.map((user) => {
-              const access = describe(user);
-              const subtitle = [user.username ? `@${user.username}` : null, user.locale, t('admin.recordingsCount', { count: user.recording_count })]
-                .filter(Boolean)
-                .join(' · ');
-              return (
-                <MemberCard key={user.id} name={personName(user)} subtitle={subtitle}>
-                  <AppText size={13} color={colors.muted}>
-                    {subtitle}
-                  </AppText>
-                  <AppText size={12} color={colors.muted}>
-                    {t('admin.lastActive')}: {stamp(user.last_activity || user.created_at)}
-                  </AppText>
-                  {access.gift ? <AppText size={13}>{access.gift}</AppText> : null}
-                  {access.store ? (
-                    <AppText size={13} color={colors.primary}>
-                      {access.store}
-                    </AppText>
-                  ) : null}
-                  {access.usage ? (
-                    <AppText size={13} color={colors.muted}>
-                      {access.usage}
-                    </AppText>
-                  ) : null}
-                  {grantChips(user.id)}
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-                    <Chip
-                      label={blocked[user.id] ? t('admin.unblock') : t('admin.block')}
-                      onPress={() => void setBlockedUser(user.id, !blocked[user.id])}
-                    />
-                    <Chip
-                      label={t('admin.pushUser')}
-                      onPress={() => {
-                        setAudience('user');
-                        setPushUser(user.id);
-                      }}
-                    />
-                    <Chip label={t('admin.deleteUser')} onPress={() => setConfirmDelete(user.id)} />
                   </View>
-                  {blocked[user.id] ? <AppText size={12} color={colors.danger}>{t('admin.blocked')}</AppText> : null}
-                  {confirmDelete === user.id ? (
-                    <View style={{ gap: 8, marginTop: 8 }}>
-                      <AppText>{t('admin.deleteUserBody')}</AppText>
-                      <PrimaryButton label={t('admin.deleteUser')} onPress={() => void deleteUser(user.id)} />
-                      <PrimaryButton tone="glass" label={t('cancel')} onPress={() => setConfirmDelete(null)} />
-                    </View>
-                  ) : null}
-                </MemberCard>
+                  <AppText size={12} color={colors.muted}>
+                    {ago(person.last_seen_at)}
+                  </AppText>
+                </View>
               );
             })}
-            {hasMore ? (
-              <PrimaryButton
-                tone="glass"
-                label={t('admin.more')}
-                onPress={() => void load(query, offset + PAGE, false)}
-              />
-            ) : null}
-            </Fold>
-            <Fold title={t('admin.failed')} summary={String(failures.length)}>
-            <AppText size={18} weight="extrabold">
-              {t('admin.failed')}
-            </AppText>
-            {failures.length === 0 ? <EmptyState title={t('admin.emptyFailed')} body={t('admin.emptyFailedBody')} /> : null}
-            {failures.map((row) => (
-              <GlassCard key={row.id} style={{ gap: 2 }}>
-                <AppText weight="semibold">{row.user || row.id}</AppText>
-                <AppText size={13} color={colors.danger}>
-                  {row.error || t('admin.failed')}
-                </AppText>
-                <AppText size={12} color={colors.muted}>
-                  {stamp(row.created_at)}
-                </AppText>
-              </GlassCard>
-            ))}
-            </Fold>
-          </>
+          </GlassCard>
         ) : null}
+
+        {today ? (
+          <View style={{ gap: 8 }}>
+            <AppText size={13} weight="bold" color={colors.muted} style={{ textTransform: 'uppercase', letterSpacing: 0.6 }}>
+              {t('admin.todayTitle')}
+            </AppText>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <Tile value={today.opened} label={t('admin.openedToday')} />
+              <Tile value={today.recorders} label={t('admin.recordersToday')} />
+              <Tile value={today.recordings} label={t('admin.recordingsTodayShort')} />
+              <Tile value={today.signups} label={t('admin.signupsToday')} tone={today.signups ? colors.success : undefined} />
+            </View>
+            {today.failures ? (
+              <AppText size={13} weight="semibold" color={colors.danger}>
+                {t('admin.failuresToday', { count: today.failures })}
+              </AppText>
+            ) : null}
+          </View>
+        ) : null}
+
+        {dashboard?.daily?.length ? (
+          <GlassCard style={{ gap: 10 }}>
+            <View>
+              <AppText size={17} weight="extrabold">
+                {t('admin.last14')}
+              </AppText>
+              <AppText size={13} color={colors.muted}>
+                {t('admin.last14Body')}
+              </AppText>
+            </View>
+            <DayBars days={dashboard.daily} locale={locale} timeZone={dashboard.time_zone} />
+            <AppText size={14} weight="semibold">
+              {t('admin.openers14', { count: dashboard.opened_14d })}
+            </AppText>
+            <AppText size={13} color={colors.muted}>
+              {[
+                t('admin.openers7', { count: dashboard.opened_7d }),
+                t('admin.recorders7', { count: dashboard.recorders_7d }),
+                t('admin.platforms', { ios: platforms.ios ?? 0, android: platforms.android ?? 0 }),
+              ].join(' · ')}
+            </AppText>
+          </GlassCard>
+        ) : null}
+
+        {dashboard ? (
+          <View style={{ gap: 8 }}>
+            <AppText size={13} weight="bold" color={colors.muted} style={{ textTransform: 'uppercase', letterSpacing: 0.6 }}>
+              {t('admin.overall')}
+            </AppText>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <Tile value={dashboard.users_total} label={t('admin.usersTotal')} />
+              <Tile value={dashboard.pro_total} label={t('admin.proTotal')} tone={colors.primary} />
+              <Tile value={dashboard.recordings_total} label={t('admin.recordingsTotal')} />
+              <Tile value={dashboard.signups_7d} label={t('admin.signups7')} />
+            </View>
+          </View>
+        ) : null}
+
         {allowed ? (
           <>
-            <Fold title={t('admin.families')} summary={String(families.length)}>
-            <AppText size={18} weight="extrabold">
-              {t('admin.families')}
-            </AppText>
-            {families.length === 0 ? <EmptyState title={t('admin.families')} body={t('admin.familiesEmpty')} /> : null}
-            {families.map((group) => (
-              <GlassCard key={group.id} style={{ gap: 2 }}>
-                <AppText weight="bold">{group.name}</AppText>
-                <AppText size={13} color={colors.muted}>
-                  {t('admin.familyMeta', { owner: group.owner, members: group.members, items: group.items })}
-                </AppText>
-              </GlassCard>
-            ))}
-            </Fold>
-            <Fold title={t('admin.pushTitle')}>
-            <GlassCard style={{ gap: 10 }}>
-              <AppText size={18} weight="extrabold">
-                {t('admin.pushTitle')}
-              </AppText>
+            <Section title={t('admin.members')} hint={t('admin.membersHint')} badge={dashboard ? String(dashboard.users_total) : undefined}>
+              {proNotice ? <AppText size={13} color={proFailed ? colors.danger : colors.success}>{proNotice}</AppText> : null}
+              <Field
+                value={query}
+                onChangeText={(value) => {
+                  setQuery(value);
+                  if (searchTimer.current) clearTimeout(searchTimer.current);
+                  searchTimer.current = setTimeout(() => void load(value, 0, true), 300);
+                }}
+                autoCapitalize="none"
+                placeholder={t('admin.search')}
+              />
+              {users.length === 0 ? <EmptyState title={t('admin.emptyUsers')} body={t('admin.emptyUsersBody')} /> : null}
+              {users.map((user) => {
+                const access = describe(user);
+                const open = busyUser === user.id || confirmDelete === user.id;
+                return (
+                  <MemberRow
+                    key={user.id}
+                    forceOpen={open}
+                    name={personName(user)}
+                    pro={access.isPro}
+                    blocked={Boolean(blocked[user.id])}
+                    meta={t('admin.memberMeta', { count: user.recording_count, date: stamp(user.last_activity || user.created_at) })}
+                  >
+                    {user.email ? (
+                      <AppText size={13} color={colors.muted}>
+                        {[user.email, user.username ? `@${user.username}` : null, user.locale].filter(Boolean).join(' · ')}
+                      </AppText>
+                    ) : null}
+                    <AppText size={12} color={colors.muted}>
+                      {t('admin.joined', { date: stamp(user.created_at) })}
+                    </AppText>
+                    {access.gift ? <AppText size={13}>{access.gift}</AppText> : null}
+                    {access.store ? (
+                      <AppText size={13} color={colors.primary}>
+                        {access.store}
+                      </AppText>
+                    ) : null}
+                    {access.usage ? (
+                      <AppText size={13} color={colors.muted}>
+                        {access.usage}
+                      </AppText>
+                    ) : null}
+                    <AppText size={12} weight="bold" color={colors.muted}>
+                      {t('admin.giftPro')}
+                    </AppText>
+                    {grantChips(user.id)}
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                      <Chip
+                        label={t('admin.pushUser')}
+                        onPress={() => {
+                          setAudience('user');
+                          setPushUser(user.id);
+                          setPushNotice(t('admin.pushTargetSet', { name: personName(user) }));
+                        }}
+                      />
+                      <Chip
+                        label={blocked[user.id] ? t('admin.unblock') : t('admin.block')}
+                        onPress={() => void setBlockedUser(user.id, !blocked[user.id])}
+                      />
+                      <Chip label={t('admin.deleteUser')} onPress={() => setConfirmDelete(user.id)} />
+                    </View>
+                    {confirmDelete === user.id ? (
+                      <View style={{ gap: 8 }}>
+                        <AppText color={colors.danger}>{t('admin.deleteUserBody')}</AppText>
+                        <PrimaryButton label={t('admin.deleteUser')} onPress={() => void deleteUser(user.id)} />
+                        <PrimaryButton tone="glass" label={t('cancel')} onPress={() => setConfirmDelete(null)} />
+                      </View>
+                    ) : null}
+                  </MemberRow>
+                );
+              })}
+              {hasMore ? (
+                <PrimaryButton tone="glass" label={t('admin.more')} onPress={() => void load(query, offset + PAGE, false)} />
+              ) : null}
+            </Section>
+
+            <Section
+              title={t('admin.pushTitle')}
+              hint={t('admin.pushHint')}
+              open={audience === 'user' && Boolean(pushUser)}
+            >
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {(['all', 'user', 'free', 'pro', 'language'] as const).map((kind) => (
+                {(['all', 'free', 'pro', 'language', 'user'] as const).map((kind) => (
                   <Chip
                     key={kind}
                     label={t(
@@ -677,18 +711,20 @@ export function AdminScreen() {
                 ))}
               </View>
               {audience === 'user' ? (
-                <Field label={t('admin.pushUser')} value={pushUser} onChangeText={setPushUser} autoCapitalize="none" />
+                <Field label={t('admin.pushUserId')} value={pushUser} onChangeText={setPushUser} autoCapitalize="none" />
               ) : null}
               {audience === 'language' ? (
                 <Field label={t('admin.locale')} value={pushLocale} onChangeText={setPushLocale} autoCapitalize="none" />
               ) : null}
-              <Field label={t('admin.pushTitle')} value={pushTitle} onChangeText={setPushTitle} autoCapitalize="sentences" />
+              <Field label={t('admin.pushHeading')} value={pushTitle} onChangeText={setPushTitle} autoCapitalize="sentences" />
               <Field label={t('admin.pushBody')} value={pushBody} onChangeText={setPushBody} autoCapitalize="sentences" multiline />
-              <GlassCard padding={12} style={{ gap: 4 }}>
-                <AppText size={12} color={colors.muted}>{t('admin.pushPreview')}</AppText>
+              <View style={{ gap: 4, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.glassBorder }}>
+                <AppText size={12} color={colors.muted}>
+                  {t('admin.pushPreview')}
+                </AppText>
                 <AppText weight="bold">{pushTitle || '—'}</AppText>
                 <AppText>{pushBody || '—'}</AppText>
-              </GlassCard>
+              </View>
               {pushNotice ? <AppText size={13}>{pushNotice}</AppText> : null}
               <PrimaryButton
                 label={t('admin.pushSend')}
@@ -696,12 +732,152 @@ export function AdminScreen() {
                 disabled={!pushTitle.trim() || !pushBody.trim() || (audience === 'user' && !pushUser.trim())}
                 onPress={() => void sendPush()}
               />
-            </GlassCard>
-            </Fold>
+            </Section>
+
+            <Section
+              title={t('admin.failed')}
+              hint={failures.length ? t('admin.failedHint', { count: failures.length }) : t('admin.emptyFailedBody')}
+              badge={failures.length ? String(failures.length) : undefined}
+            >
+              {failures.length === 0 ? <EmptyState title={t('admin.emptyFailed')} body={t('admin.emptyFailedBody')} /> : null}
+              {failures.map((row) => (
+                <View key={row.id} style={{ gap: 2, borderTopWidth: 1, borderTopColor: colors.glassBorder, paddingTop: 8 }}>
+                  <AppText weight="semibold">{row.user || row.id}</AppText>
+                  <AppText size={13} color={colors.danger}>
+                    {failureReason(row.error, t)}
+                  </AppText>
+                  <AppText size={12} color={colors.muted}>
+                    {stamp(row.created_at)}
+                  </AppText>
+                </View>
+              ))}
+            </Section>
+
+            <Section title={t('admin.limitsTitle')} hint={t('admin.limitsHint')}>
+              {(
+                [
+                  ['free_recordings_per_month', 'admin.perMonth'],
+                  ['free_recordings_per_day', 'admin.perDay'],
+                  ['free_max_seconds_per_recording', 'admin.maxSeconds'],
+                  ['free_max_items', 'admin.maxItems'],
+                ] as const
+              ).map(([key, label]) => (
+                <Field
+                  key={key}
+                  label={t(label)}
+                  value={limits[key]}
+                  onChangeText={(value) => setLimits((current) => ({ ...current, [key]: value.replace(/[^\d]/g, '') }))}
+                  autoCapitalize="none"
+                  placeholder={t('admin.unlimited')}
+                />
+              ))}
+              {limitMessage ? (
+                <AppText color={limitMessage === 'saved' ? colors.success : colors.danger}>{t(`admin.${limitMessage}`)}</AppText>
+              ) : null}
+              <PrimaryButton
+                label={t('admin.saveLimits')}
+                loading={savingLimits}
+                onPress={() => {
+                  const payload = Object.fromEntries(
+                    (Object.keys(limits) as (keyof FreeLimits)[]).map((key) => [key, limits[key] === '' ? null : Number(limits[key])]),
+                  );
+                  setSavingLimits(true);
+                  setLimitMessage(null);
+                  void supabase.rpc('admin_set_free_limits', { p: payload }).then(({ error: saveError }) => {
+                    setSavingLimits(false);
+                    setLimitMessage(saveError ? 'saveFailed' : 'saved');
+                  });
+                }}
+              />
+            </Section>
+
+            {dashboard ? (
+              <Section title={t('admin.itemsByType')} hint={t('admin.itemsHint')}>
+                {ITEM_TYPES.map((type) => (
+                  <View key={type} style={{ flexDirection: 'row', justifyContent: 'space-between', minHeight: 28 }}>
+                    <AppText color={colors.muted}>{t(`types.${type}`)}</AppText>
+                    <AppText weight="semibold">{String(dashboard.items_by_type?.[type] ?? 0)}</AppText>
+                  </View>
+                ))}
+              </Section>
+            ) : null}
+
+            <Section title={t('admin.families')} hint={t('admin.familiesHint')} badge={families.length ? String(families.length) : undefined}>
+              {families.length === 0 ? <AppText color={colors.muted}>{t('admin.familiesEmpty')}</AppText> : null}
+              {families.map((group) => (
+                <View key={group.id} style={{ gap: 2, borderTopWidth: 1, borderTopColor: colors.glassBorder, paddingTop: 8 }}>
+                  <AppText weight="bold">{group.name}</AppText>
+                  <AppText size={13} color={colors.muted}>
+                    {t('admin.familyMeta', { owner: group.owner, members: group.members, items: group.items })}
+                  </AppText>
+                </View>
+              ))}
+            </Section>
           </>
         ) : null}
         <PrimaryButton tone="glass" label={t('admin.back')} onPress={() => router.back()} />
       </ScrollView>
     </Aurora>
   );
+}
+
+function MemberRow({
+  name,
+  meta,
+  pro,
+  blocked,
+  forceOpen,
+  children,
+}: {
+  name: string;
+  meta: string;
+  pro: boolean;
+  blocked: boolean;
+  forceOpen: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const { colors } = useTheme();
+  const { t } = useI18n();
+  const expanded = open || forceOpen;
+  return (
+    <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: colors.glassBorder, paddingTop: 8 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        onPress={() => setOpen((value) => !value)}
+        style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }}
+      >
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <AppText weight="bold" numberOfLines={1}>
+            {name}
+          </AppText>
+          <AppText size={12} color={colors.muted} numberOfLines={1}>
+            {meta}
+          </AppText>
+        </View>
+        {pro ? (
+          <AppText size={12} weight="bold" color={colors.primary}>
+            PRO
+          </AppText>
+        ) : null}
+        {blocked ? (
+          <AppText size={12} weight="bold" color={colors.danger}>
+            {t('admin.blocked')}
+          </AppText>
+        ) : null}
+        <AppText color={colors.muted}>{expanded ? '−' : '+'}</AppText>
+      </Pressable>
+      {expanded ? <View style={{ gap: 8 }}>{children}</View> : null}
+    </View>
+  );
+}
+
+/** Turns server error codes into a plain sentence for the admin. */
+function failureReason(code: string | null, t: (path: string, vars?: Record<string, string | number>) => string): string {
+  if (!code) return t('admin.failed');
+  if (code === 'STT_SILENT' || code === 'STT_EMPTY') return t('admin.reasonSilent');
+  if (code.startsWith('STT_') || code === 'AUDIO_NOT_FOUND') return t('admin.reasonTranscribe');
+  if (code.startsWith('LLM_') || code === 'MISSING_LLM_KEY') return t('admin.reasonAnalyze');
+  return `${t('admin.reasonOther')} (${code})`;
 }

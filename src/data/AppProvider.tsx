@@ -501,7 +501,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (accessTimer) return;
       beatPresence();
       accessTimer = setInterval(refreshAccess, ACCESS_REFRESH_MS);
-      presenceTimer = setInterval(beatPresence, 120_000);
+      // The admin screen counts someone as "in the app" for 150 s after a beat.
+      presenceTimer = setInterval(beatPresence, 60_000);
     };
     const stop = () => {
       if (accessTimer) clearInterval(accessTimer);
