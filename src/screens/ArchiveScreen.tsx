@@ -1,17 +1,19 @@
 import { ScrollView } from 'react-native';
-import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Aurora } from '@/components/Aurora';
+import { BackHeader } from '@/components/BackHeader';
 import { UndoToast, useUndoDelete } from '@/components/UndoToast';
 import { tabBarClearance } from '@/components/GlassTabBar';
 import { ItemCard } from '@/components/ItemCard';
-import { AppText, EmptyState, PrimaryButton } from '@/components/ui/primitives';
+import { AppText, EmptyState } from '@/components/ui/primitives';
 import { useApp } from '@/data/AppProvider';
 import { useI18n } from '@/i18n';
+import { useTheme } from '@/theme/ThemeProvider';
 
 export function ArchiveScreen() {
   const { t } = useI18n();
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { items, profile, updateItem, deleteItem } = useApp();
   const undo = useUndoDelete({ deleteItem });
@@ -19,26 +21,20 @@ export function ArchiveScreen() {
   return (
     <Aurora>
       <ScrollView contentContainerStyle={{ padding: 20, paddingTop: Math.max(insets.top, 16) + 8, paddingBottom: tabBarClearance(insets.bottom), gap: 12 }}>
-        <PrimaryButton tone="glass" label={t('close')} onPress={() => router.back()} />
+        <BackHeader />
         <AppText size={32} weight="extrabold">
           {t('archive.title')}
         </AppText>
-        <AppText color="#6b7280">{t('archive.hint')}</AppText>
+        <AppText color={colors.muted}>{t('archive.hint')}</AppText>
         {archived.length === 0 ? <EmptyState title={t('archive.emptyTitle')} body={t('archive.emptyBody')} /> : null}
         {archived.map((item) => (
           <ItemCard
             key={item.id}
             item={item}
             timeZone={profile.timezone}
+            // The ticked box puts the item back in the open list.
+            onToggle={() => void updateItem(item.id, { completedAt: null })}
             onDelete={() => undo.removeItem(item.id)}
-          />
-        ))}
-        {archived.map((item) => (
-          <PrimaryButton
-            key={`restore-${item.id}`}
-            tone="glass"
-            label={t('archive.restore', { title: item.title })}
-            onPress={() => void updateItem(item.id, { completedAt: null })}
           />
         ))}
       </ScrollView>

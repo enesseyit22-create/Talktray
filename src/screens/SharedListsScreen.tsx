@@ -1,10 +1,11 @@
 import { useFocusEffect, router } from 'expo-router';
-import { ChevronLeft, ChevronRight, Lock, Share2, Users } from 'lucide-react-native';
+import { ChevronRight, Lock, Share2, Users, UsersRound } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Platform, Pressable, ScrollView, Share, StatusBar, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Aurora } from '@/components/Aurora';
+import { BackHeader } from '@/components/BackHeader';
 import { AppText, EmptyState, Field, GlassCard, PrimaryButton, Skeleton } from '@/components/ui/primitives';
 import { useApp } from '@/data/AppProvider';
 import { useI18n } from '@/i18n';
@@ -105,16 +106,7 @@ export function SharedListsScreen() {
           gap: 14,
         }}
       >
-        <Pressable
-          onPress={() => router.back()}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel={t('close')}
-          style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 2 }}
-        >
-          <ChevronLeft color={colors.muted} size={20} />
-          <AppText color={colors.muted}>{t('close')}</AppText>
-        </Pressable>
+        <BackHeader />
         <AppText size={32} weight="extrabold">
           {t('shared.title')}
         </AppText>
@@ -161,6 +153,20 @@ export function SharedListsScreen() {
                 </View>
               </GlassCard>
             ))}
+
+            {/* Groups live here too, so sharing has one front door instead of two. */}
+            <GlassCard onPress={() => router.push('/groups')}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <UsersRound color={colors.primary} size={20} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <AppText weight="bold">{t('shared.groupsTitle')}</AppText>
+                  <AppText size={12} color={colors.muted}>
+                    {t('shared.groupsBody')}
+                  </AppText>
+                </View>
+                <ChevronRight color={colors.soft} size={16} />
+              </View>
+            </GlassCard>
 
             <GlassCard style={{ gap: 10 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>

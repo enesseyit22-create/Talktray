@@ -363,33 +363,23 @@ export function InboxScreen() {
               </Pressable>
             </View>
           ) : null}
-          <View
+          <Pressable
+            onPress={() => router.push('/archive')}
+            accessibilityRole="button"
             style={{
+              minHeight: 48,
               flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
               borderRadius: 14,
               borderWidth: 1,
               borderColor: colors.glassBorder,
-              overflow: 'hidden',
             }}
           >
-            <Pressable
-              onPress={() => router.push('/groups')}
-              accessibilityRole="button"
-              style={{ flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}
-            >
-              <Users color={colors.text} size={16} />
-              <AppText weight="semibold">{t('groups.open')}</AppText>
-            </Pressable>
-            <View style={{ width: 1, backgroundColor: colors.glassBorder }} />
-            <Pressable
-              onPress={() => router.push('/archive')}
-              accessibilityRole="button"
-              style={{ flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}
-            >
-              <Archive color={colors.text} size={16} />
-              <AppText weight="semibold">{t('archive.open')}</AppText>
-            </Pressable>
-          </View>
+            <Archive color={colors.text} size={16} />
+            <AppText weight="semibold">{t('archive.open')}</AppText>
+          </Pressable>
           <View style={{ gap: 4 }}>
             {weekOpen ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

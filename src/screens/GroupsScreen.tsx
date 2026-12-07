@@ -4,6 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Aurora } from '@/components/Aurora';
+import { BackHeader } from '@/components/BackHeader';
 import { ConfirmDelete } from '@/components/ConfirmDelete';
 import { MemberChip } from '@/components/MemberChip';
 import { AppText, EmptyState, Field, GlassCard, PrimaryButton } from '@/components/ui/primitives';
@@ -61,7 +62,7 @@ export function GroupsScreen() {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: 20, paddingTop: Math.max(insets.top, 16) + 8, gap: 14, paddingBottom: 40 }}
       >
-        <PrimaryButton tone="glass" label={t('close')} onPress={() => router.back()} />
+        <BackHeader />
         <AppText size={32} weight="extrabold">
           {t('groups.title')}
         </AppText>

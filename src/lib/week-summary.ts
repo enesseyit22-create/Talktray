@@ -57,3 +57,31 @@ export function bestDayLabel(key: string | null, timeZone: string, locale: strin
 export function isSameLocalDay(a: Date, b: Date, timeZone: string): boolean {
   return isSameZonedDay(a, b, timeZone);
 }
+
+export type WeekDay = { key: string; date: Date; done: number; recordings: number };
+
+/** The seven days ending today, oldest first, with finished items and recordings per day. */
+export function weekDays(items: InboxItem[], recordings: Recording[], now: Date, timeZone: string): WeekDay[] {
+  const today = zonedParts(now, timeZone);
+  const days: WeekDay[] = [];
+  for (let back = 6; back >= 0; back -= 1) {
+    const parts = addCalendarDays(today, -back);
+    days.push({
+      key: `${parts.year}-${parts.month}-${parts.day}`,
+      date: zonedTimeToUtc({ ...parts, hour: 12, minute: 0 }, timeZone),
+      done: 0,
+      recordings: 0,
+    });
+  }
+  const index = new Map(days.map((day, position) => [day.key, position]));
+  const bump = (iso: string, field: 'done' | 'recordings') => {
+    const at = new Date(iso);
+    if (Number.isNaN(at.getTime()) || at.getTime() > now.getTime()) return;
+    const parts = zonedParts(at, timeZone);
+    const position = index.get(`${parts.year}-${parts.month}-${parts.day}`);
+    if (position != null) days[position][field] += 1;
+  };
+  for (const item of items) if (item.completedAt) bump(item.completedAt, 'done');
+  for (const recording of recordings) if (recording.status !== 'failed') bump(recording.createdAt, 'recordings');
+  return days;
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { localWeekKey, summarizeWeek } from '@/lib/week-summary';
+import { localWeekKey, summarizeWeek, weekDays } from '@/lib/week-summary';
 import { streakCount, streakMilestone } from '@/lib/streak';
 import type { InboxItem, Recording } from '@/domain/types';
 
@@ -47,5 +47,19 @@ describe('week and streak', () => {
     expect(streakMilestone(30)).toBe(30);
     expect(streakMilestone(4)).toBeNull();
     expect(streakCount([null], now, zone)).toBe(0);
+  });
+
+  it('splits the last seven days, oldest first, in the user zone', () => {
+    const twoDaysAgo = new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000).toISOString();
+    const lastWeek = new Date(now.getTime() - 9 * 24 * 60 * 60 * 1000).toISOString();
+    const recordings: Recording[] = [
+      { id: 'r1', transcript: '', language: 'tr', durationMs: 1, status: 'ready', storagePath: null, createdAt: now.toISOString() },
+      { id: 'r2', transcript: '', language: 'tr', durationMs: 1, status: 'failed', storagePath: null, createdAt: now.toISOString() },
+    ];
+    const days = weekDays([item(now.toISOString()), item(twoDaysAgo), item(lastWeek), item(null)], recordings, now, zone);
+    expect(days).toHaveLength(7);
+    expect(days[6]).toMatchObject({ done: 1, recordings: 1 });
+    expect(days[4].done).toBe(1);
+    expect(days.reduce((sum, day) => sum + day.done, 0)).toBe(2);
   });
 });
