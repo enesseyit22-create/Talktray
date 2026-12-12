@@ -510,44 +510,67 @@ async function readGiftUntil(admin: ReturnType<typeof createClient>, userId: str
 }
 
 /**
- * True when the RevenueCat entitlement is active. If RevenueCat cannot be reached
- * after a retry, a paying user must not be locked out, so the request is treated as
- * Pro. The 300-a-month fair-use cap still applies in that case.
+ * True when the account has Pro: an admin gift, or an active RevenueCat entitlement.
+ *
+ * When RevenueCat gives no answer (a timeout, a wrong or missing-permission key, an
+ * outage), this used to treat every request as Pro, so free accounts got Pro limits and
+ * summaries whenever the check failed. It now falls back to the store state the phone
+ * last reported (user_presence.store_is_pro, written from the RevenueCat SDK on the
+ * device). A paying user is still not locked out, and a free user stays free.
  */
 async function subscriberIsPro(admin: ReturnType<typeof createClient>, userId: string): Promise<boolean> {
   const secret = Deno.env.get('REVENUECAT_SECRET_API_KEY');
   const entitlement = Deno.env.get('REVENUECAT_ENTITLEMENT_ID') ?? 'pro';
   const [gift, fromStore] = await Promise.all([
     readGiftUntil(admin, userId),
-    secret ? revenueCatIsPro(userId, secret, entitlement) : Promise.resolve(false),
+    secret ? revenueCatIsPro(userId, secret, entitlement) : Promise.resolve<StoreAnswer>('free'),
   ]);
   if (overrideActive(gift)) return true;
-  return fromStore;
+  if (fromStore === 'pro') return true;
+  if (fromStore === 'free') return false;
+  const reported = await lastReportedStorePro(admin, userId);
+  console.warn('[process-recording] RevenueCat gave no answer, using the phone\'s last store state', userId, reported);
+  return reported;
+}
+
+type StoreAnswer = 'pro' | 'free' | 'unknown';
+
+async function lastReportedStorePro(admin: ReturnType<typeof createClient>, userId: string): Promise<boolean> {
+  try {
+    const { data } = await admin.from('user_presence').select('store_is_pro').eq('user_id', userId).maybeSingle();
+    return (data as { store_is_pro?: boolean } | null)?.store_is_pro === true;
+  } catch {
+    return false;
+  }
 }
 
 /** Two short tries. A server-side call that is still open after 2s is not coming back. */
 const REVENUECAT_TIMEOUT_MS = 2_000;
 
-async function revenueCatIsPro(userId: string, secret: string, entitlement: string): Promise<boolean> {
+async function revenueCatIsPro(userId: string, secret: string, entitlement: string): Promise<StoreAnswer> {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const response = await fetch(`https://api.revenuecat.com/v1/subscribers/${encodeURIComponent(userId)}`, {
         headers: { Authorization: `Bearer ${secret}` },
         signal: AbortSignal.timeout(REVENUECAT_TIMEOUT_MS),
       });
-      if (response.status === 404) return false;
-      if (!response.ok) continue;
+      if (response.status === 404) return 'free';
+      if (!response.ok) {
+        // 401/403 mean the key is wrong or lacks permission; retrying will not change that.
+        console.warn('[process-recording] RevenueCat status', response.status);
+        if (response.status === 401 || response.status === 403) return 'unknown';
+        continue;
+      }
       const payload = await response.json();
       const entry = payload?.subscriber?.entitlements?.[entitlement];
-      if (!entry) return false;
-      if (!entry.expires_date) return true;
-      return new Date(entry.expires_date).getTime() > Date.now();
+      if (!entry) return 'free';
+      if (!entry.expires_date) return 'pro';
+      return new Date(entry.expires_date).getTime() > Date.now() ? 'pro' : 'free';
     } catch {
       // Timeout or network error. Try once more.
     }
   }
-  console.warn('[process-recording] RevenueCat unreachable, treating as Pro for this request', userId);
-  return true;
+  return 'unknown';
 }
 
 async function loadAudio(

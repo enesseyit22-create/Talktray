@@ -69,7 +69,17 @@ export function GroupsScreen() {
         <AppText color={colors.muted}>{t('groups.hint')}</AppText>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <PrimaryButton label={t('groups.create')} onPress={() => setComposer((value) => (value === 'create' ? null : 'create'))} />
+            <PrimaryButton
+              label={app.usage.isPro ? t('groups.create') : t('shared.createPro')}
+              onPress={() => {
+                // Groups are a Pro feature (paywall: shared lists with family). Joining stays free.
+                if (!app.usage.isPro) {
+                  router.push('/paywall');
+                  return;
+                }
+                setComposer((value) => (value === 'create' ? null : 'create'));
+              }}
+            />
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <PrimaryButton tone="glass" label={t('groups.join')} onPress={() => setComposer((value) => (value === 'join' ? null : 'join'))} />
@@ -128,11 +138,15 @@ export function GroupsScreen() {
             group={group}
             mine={group.ownerId === app.user?.id}
             onShare={() => share(group)}
-            onAddList={() =>
+            onAddList={() => {
+              if (!app.usage.isPro) {
+                router.push('/paywall');
+                return;
+              }
               void createCircleList(group.id, t('shared.defaultName'))
                 .then((list) => router.push({ pathname: '/lists/[id]', params: { id: list.id } }))
-                .catch(fail)
-            }
+                .catch(fail);
+            }}
             onOpenList={(id) => router.push({ pathname: '/lists/[id]', params: { id } })}
             onDanger={() => setConfirm(group)}
           />
