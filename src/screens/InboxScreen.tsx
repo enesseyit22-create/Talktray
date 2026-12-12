@@ -54,6 +54,8 @@ export function InboxScreen() {
   const [weekOpen, setWeekOpen] = useState(false);
   const [tip, setTip] = useState(false);
   const [query, setQuery] = useState('');
+  // A finger slid up on the record button to lock the take must not scroll the page.
+  const [holdingOrb, setHoldingOrb] = useState(false);
   const searching = query.trim().length > 0;
   const shownItems = items.filter((item) => !undo.hiddenItemIds.includes(item.id));
   const shownRecordings = recordings.filter((recording) => !undo.hiddenRecordingIds.includes(recording.id));
@@ -152,7 +154,7 @@ export function InboxScreen() {
   };
   return (
     <Aurora>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: Math.max(insets.top, 16) + 4, paddingBottom: tabBarClearance(insets.bottom) + 120, gap: 18 }}>
+      <ScrollView scrollEnabled={!holdingOrb} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: Math.max(insets.top, 16) + 4, paddingBottom: tabBarClearance(insets.bottom) + 120, gap: 18 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <AppText size={28} weight="extrabold" numberOfLines={2}>
@@ -187,10 +189,21 @@ export function InboxScreen() {
             recording={capture.isRecording}
             accessibilityLabel={t('tabs.record')}
             processing={capture.busy && !capture.isRecording}
-            label={capture.isRecording ? recordingClock(capture.durationMillis, capture.maxSeconds) : undefined}
-            onPress={() => void capture.toggle()}
-            onHoldStart={() => void capture.start()}
+            label={
+              capture.isRecording
+                ? recordingClock(capture.durationMillis, capture.maxSeconds)
+                : capture.busy
+                  ? undefined
+                  : t('record.holdLabel')
+            }
+            locked={capture.locked}
+            onHoldStart={() => void capture.startHold()}
             onHoldEnd={() => void capture.stopAndSubmit()}
+            onLock={capture.lock}
+            onTap={() => void capture.cancelTap()}
+            onStop={() => void capture.stopAndSubmit()}
+            onToggle={() => void capture.toggle()}
+            onHoldChange={setHoldingOrb}
           />
           <Pressable onPress={() => setFilter('today')} accessibilityRole="button" style={{ minHeight: 36, justifyContent: 'center' }}>
             <AppText size={14} weight="semibold" color={colors.muted}>

@@ -44,6 +44,8 @@ export function GlassTabBar({ state, navigation }: TabBarProps) {
   const { t } = useI18n();
   const capture = useCapture();
   const stage = useProcessingStage(capture.busy && !capture.isRecording);
+  // Home shows these hints under its own record button already.
+  const onHome = state.routes[state.index]?.name === 'home';
   const barHeight = tabBarBlockHeight(PixelRatio.getFontScale());
   const tabs = state.routes.filter((route) => route.name !== 'record' && route.name !== 'inbox');
   const mid = Math.ceil(tabs.length / 2);
@@ -76,6 +78,14 @@ export function GlassTabBar({ state, navigation }: TabBarProps) {
         <AppText size={12} weight="semibold" color={colors.danger} numberOfLines={2} style={styles.error}>
           {t('record.quiet')}
         </AppText>
+      ) : capture.isRecording && !onHome ? (
+        <AppText size={12} weight="semibold" color={colors.tabActive} numberOfLines={1} style={styles.error}>
+          {t(capture.locked ? 'record.tapToSend' : 'record.slideToLock')}
+        </AppText>
+      ) : capture.holdHint && !onHome ? (
+        <AppText size={12} weight="semibold" color={colors.tabActive} numberOfLines={2} style={styles.error}>
+          {t('record.holdHint')}
+        </AppText>
       ) : capture.error ? (
         <AppText size={12} color={colors.danger} numberOfLines={2} style={styles.error}>
           {capture.error}
@@ -100,9 +110,13 @@ export function GlassTabBar({ state, navigation }: TabBarProps) {
           recording={capture.isRecording}
           processing={capture.busy && !capture.isRecording}
           accessibilityLabel={t('tabs.record')}
-          onPress={() => void capture.toggle()}
-          onHoldStart={() => void capture.start()}
+          locked={capture.locked}
+          onHoldStart={() => void capture.startHold()}
           onHoldEnd={() => void capture.stopAndSubmit()}
+          onLock={capture.lock}
+          onTap={() => void capture.cancelTap()}
+          onStop={() => void capture.stopAndSubmit()}
+          onToggle={() => void capture.toggle()}
         />
         <View pointerEvents="none" style={[styles.caption, { width: cluster }]}>
           <AppText
@@ -112,7 +126,7 @@ export function GlassTabBar({ state, navigation }: TabBarProps) {
             color={capture.isRecording ? colors.tabActive : colors.tab}
             style={styles.label}
           >
-            {capture.isRecording ? formatDuration(capture.durationMillis) : stage ? t(`record.${stage}`) : t('tabs.record')}
+            {capture.isRecording ? formatDuration(capture.durationMillis) : stage ? t(`record.${stage}`) : t('record.holdLabel')}
           </AppText>
         </View>
       </View>

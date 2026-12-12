@@ -1,6 +1,6 @@
-import { AudioLines, Mic } from 'lucide-react-native';
-import { useEffect, useRef } from 'react';
-import { Image, Pressable, StyleSheet, View, type Insets } from 'react-native';
+import { AudioLines, ChevronUp, Lock, Mic } from 'lucide-react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Image, StyleSheet, View, type Insets } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -14,6 +14,13 @@ import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/ThemeProvider';
 import mark from '../../assets/brand/logo-1024.png';
 
+/** How far up (pt) the finger has to slide while holding to lock the take. */
+export const LOCK_DISTANCE = 72;
+/** A press released sooner than this is a tap, not a hold: nothing is sent. */
+const TAP_MS = 300;
+
+type Press = 'none' | 'hold' | 'stop';
+
 export function RecordOrb({
   size = 188,
   recording = false,
@@ -24,9 +31,14 @@ export function RecordOrb({
   hitSlop = 0,
   touchWidth,
   touchHeight,
-  onPress,
+  locked = false,
   onHoldStart,
   onHoldEnd,
+  onLock,
+  onTap,
+  onStop,
+  onToggle,
+  onHoldChange,
 }: {
   size?: number;
   recording?: boolean;
@@ -40,15 +52,93 @@ export function RecordOrb({
   /** Explicit touch box. Wider than `size` extends to the sides; taller extends below the artwork. */
   touchWidth?: number;
   touchHeight?: number;
-  onPress?: () => void;
+  /** The take keeps going without a finger on the button. A tap sends it. */
+  locked?: boolean;
+  /** Finger went down while idle: start a take that lasts while held. */
   onHoldStart?: () => void;
+  /** Finger lifted after a real hold that was not locked: send the take. */
   onHoldEnd?: () => void;
+  /** Finger slid up far enough while holding: keep recording after it lifts. */
+  onLock?: () => void;
+  /** Finger lifted too soon to count as a hold: throw the take away and show the hint. */
+  onTap?: () => void;
+  /** Tap while a take runs on its own (locked or started hands-free): send it. */
+  onStop?: () => void;
+  /** Screen readers cannot hold, so their activate action starts or stops a take. */
+  onToggle?: () => void;
+  /** True while a finger holds the button, so a scroll view around it can stay still. */
+  onHoldChange?: (holding: boolean) => void;
 }) {
   const { colors, scheme } = useTheme();
   const pulse = useSharedValue(0);
   const mode = useSharedValue(0);
-  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const held = useRef(false);
+  const drag = useSharedValue(0);
+  const [holding, setHolding] = useState(false);
+  const press = useRef<Press>('none');
+  const downAt = useRef(0);
+  const lockedNow = useRef(false);
+  const startY = useRef(0);
+
+  // The record button owns the touch from finger down to finger up (the responder system),
+  // so a slide up to lock never turns into a page scroll or a tap on something else.
+  const handleBegin = (pageY: number) => {
+    startY.current = pageY;
+    lockedNow.current = false;
+    drag.set(0);
+    if (recording || locked) {
+      press.current = 'stop';
+      return;
+    }
+    if (processing) {
+      press.current = 'none';
+      return;
+    }
+    press.current = 'hold';
+    downAt.current = Date.now();
+    haptic('medium');
+    setHolding(true);
+    onHoldChange?.(true);
+    onHoldStart?.();
+  };
+
+  const handleMove = (pageY: number) => {
+    const translationY = pageY - startY.current;
+    if (press.current !== 'hold' || lockedNow.current) return;
+    drag.set(Math.min(0, Math.max(translationY, -LOCK_DISTANCE)));
+    if (translationY <= -LOCK_DISTANCE) {
+      lockedNow.current = true;
+      haptic('success');
+      setHolding(false);
+      onLock?.();
+    }
+  };
+
+  const handleEnd = () => {
+    const kind = press.current;
+    press.current = 'none';
+    drag.set(withTiming(0, { duration: 160 }));
+    if (kind === 'stop') {
+      haptic('medium');
+      onStop?.();
+      return;
+    }
+    if (kind !== 'hold') return;
+    setHolding(false);
+    onHoldChange?.(false);
+    if (lockedNow.current) return;
+    if (Date.now() - downAt.current < TAP_MS) {
+      haptic('light');
+      onTap?.();
+      return;
+    }
+    haptic('success');
+    onHoldEnd?.();
+  };
+
+  const lockHint = useAnimatedStyle(() => ({
+    transform: [{ translateY: drag.get() * 0.6 }],
+    opacity: 1 - (Math.abs(drag.get()) / LOCK_DISTANCE) * 0.5,
+  }));
 
   useEffect(() => {
     mode.value = recording ? 1 : processing ? 2 : 0;
@@ -78,8 +168,20 @@ export function RecordOrb({
   const boxH = explicit ? (touchHeight ?? size) : size + pad.top + pad.bottom;
   const core = size * (variant === 'logo' ? 0.78 : 0.62);
 
+  const orbTop = explicit ? 0 : pad.top;
+  const pillBg = scheme === 'dark' ? 'rgba(0,0,0,0.78)' : 'rgba(24, 16, 48, 0.82)';
+
   return (
     <View pointerEvents="box-none" style={{ width: boxW, height: boxH, alignItems: 'center' }}>
+      {holding && !locked ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.lockHint, { top: orbTop - 70, backgroundColor: pillBg }, lockHint]}
+        >
+          <Lock color="#FFFFFF" size={16} strokeWidth={2.4} />
+          <ChevronUp color="#FFFFFF" size={16} strokeWidth={2.4} />
+        </Animated.View>
+      ) : null}
       <View
         pointerEvents="none"
         style={{
@@ -130,6 +232,11 @@ export function RecordOrb({
               {recording ? <Bars /> : <AudioLines color={colors.primary} size={18} strokeWidth={2.4} />}
             </>
           )}
+          {recording && locked ? (
+            <View style={[styles.lockBadge, { backgroundColor: pillBg }]}>
+              <Lock color="#FFFFFF" size={12} strokeWidth={2.6} />
+            </View>
+          ) : null}
           {label ? (
             <View
               style={{
@@ -148,34 +255,23 @@ export function RecordOrb({
           ) : null}
         </View>
       </View>
-      <Pressable
-        onPressIn={() => {
-          held.current = false;
-          holdTimer.current = setTimeout(() => {
-            held.current = true;
-            haptic('medium');
-            onHoldStart?.();
-          }, 280);
-        }}
-        onPressOut={() => {
-          if (holdTimer.current) clearTimeout(holdTimer.current);
-          if (held.current) {
-            haptic('success');
-            onHoldEnd?.();
-          }
-        }}
+      <View
+        accessible
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
         accessibilityState={{ selected: recording }}
-        testID="record-orb"
-        onPress={() => {
-          if (held.current) {
-            held.current = false;
-            return;
-          }
-          haptic(recording ? 'medium' : 'light');
-          onPress?.();
+        accessibilityActions={[{ name: 'activate' }]}
+        onAccessibilityAction={(event) => {
+          if (event.nativeEvent.actionName === 'activate') onToggle?.();
         }}
+        testID="record-orb"
+        onStartShouldSetResponder={() => true}
+        onMoveShouldSetResponder={() => true}
+        onResponderTerminationRequest={() => false}
+        onResponderGrant={(event) => handleBegin(event.nativeEvent.pageY)}
+        onResponderMove={(event) => handleMove(event.nativeEvent.pageY)}
+        onResponderRelease={handleEnd}
+        onResponderTerminate={handleEnd}
         style={styles.hit}
       />
     </View>
@@ -231,6 +327,25 @@ const styles = StyleSheet.create({
     shadowRadius: 24,
     shadowOffset: { width: 0, height: 12 },
     elevation: 8,
+  },
+  lockHint: {
+    position: 'absolute',
+    alignSelf: 'center',
+    alignItems: 'center',
+    gap: 2,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    borderRadius: 99,
+  },
+  lockBadge: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   hit: {
     position: 'absolute',

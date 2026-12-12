@@ -222,6 +222,10 @@ export const ptBR: Dictionary = {
     failedKept: 'Não deu certo. A gravação ainda está aqui.',
     retryKept: 'Tentar esta gravação de novo',
     longText: 'Texto longo',
+    holdLabel: 'Segure',
+    holdHint: 'Segure para gravar e solte para enviar.',
+    slideToLock: 'Deslize para cima para travar',
+    tapToSend: 'Travado. Toque para enviar.',
   },
   quick: {
     title: 'Gravar',

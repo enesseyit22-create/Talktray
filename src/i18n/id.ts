@@ -222,6 +222,10 @@ export const id: Dictionary = {
     failedKept: 'Gagal diproses. Rekaman ini masih ada.',
     retryKept: 'Coba rekaman ini lagi',
     longText: 'Teks panjang',
+    holdLabel: 'Tahan',
+    holdHint: 'Tahan untuk merekam, lepas untuk mengirim.',
+    slideToLock: 'Geser ke atas untuk mengunci',
+    tapToSend: 'Terkunci. Ketuk untuk mengirim.',
   },
   quick: {
     title: 'Rekam',

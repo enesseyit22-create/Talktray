@@ -220,6 +220,10 @@ export const en = {
     failedKept: 'That did not go through. This recording is still here.',
     retryKept: 'Try this recording again',
     longText: 'Long text',
+    holdLabel: 'Hold',
+    holdHint: 'Hold to record, let go to send.',
+    slideToLock: 'Slide up to lock',
+    tapToSend: 'Locked. Tap to send.',
   },
   quick: {
     title: 'Record',

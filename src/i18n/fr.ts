@@ -222,6 +222,10 @@ export const fr: Dictionary = {
     failedKept: 'Ça n’a pas abouti. L’enregistrement est encore là.',
     retryKept: 'Réessayer cet enregistrement',
     longText: 'Texte long',
+    holdLabel: 'Maintenir',
+    holdHint: 'Maintiens pour enregistrer, relâche pour envoyer.',
+    slideToLock: 'Glisse vers le haut pour verrouiller',
+    tapToSend: 'Verrouillé. Touche pour envoyer.',
   },
   quick: {
     title: 'Enregistrer',

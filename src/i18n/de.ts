@@ -222,6 +222,10 @@ export const de: Dictionary = {
     failedKept: 'Das hat nicht geklappt. Die Aufnahme ist noch da.',
     retryKept: 'Diese Aufnahme erneut versuchen',
     longText: 'Langer Text',
+    holdLabel: 'Halten',
+    holdHint: 'Zum Aufnehmen gedrückt halten, loslassen zum Senden.',
+    slideToLock: 'Nach oben wischen zum Sperren',
+    tapToSend: 'Gesperrt. Zum Senden tippen.',
   },
   quick: {
     title: 'Aufnehmen',

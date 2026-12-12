@@ -222,6 +222,10 @@ export const tr: Dictionary = {
     failedKept: 'İşlenemedi. Kayıt duruyor, yeniden deneyebilirsin.',
     retryKept: 'Bu kaydı yeniden dene',
     longText: 'Uzun metin',
+    holdLabel: 'Basılı tut',
+    holdHint: 'Kaydetmek için basılı tut, bırakınca gönderilir.',
+    slideToLock: 'Kilitlemek için yukarı kaydır',
+    tapToSend: 'Kilitli. Göndermek için dokun.',
   },
   quick: {
     title: 'Kaydet',

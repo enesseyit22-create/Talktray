@@ -222,6 +222,10 @@ export const es: Dictionary = {
     failedKept: 'No se pudo procesar. La grabación sigue aquí.',
     retryKept: 'Reintentar esta grabación',
     longText: 'Texto largo',
+    holdLabel: 'Mantén',
+    holdHint: 'Mantén pulsado para grabar y suelta para enviar.',
+    slideToLock: 'Desliza hacia arriba para bloquear',
+    tapToSend: 'Bloqueado. Toca para enviar.',
   },
   quick: {
     title: 'Grabar',

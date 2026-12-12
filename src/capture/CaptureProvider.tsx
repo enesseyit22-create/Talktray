@@ -36,7 +36,21 @@ type CaptureValue = {
   quiet: boolean;
   /** A take that failed after stop. Retry sends the same file again. */
   pending: PendingTake | null;
+  /**
+   * True when the take keeps going without a finger on the button: it was slid up to lock,
+   * or started hands-free (a shortcut, a screen reader). A tap on the button then sends it.
+   */
+  locked: boolean;
+  /** True for a moment after a tap that was too short to start a take, to show "hold to record". */
+  holdHint: boolean;
+  /** Starts a hands-free take that keeps going until stopAndSubmit. */
   start: () => Promise<void>;
+  /** Starts a take that lasts while the button is held. */
+  startHold: () => Promise<void>;
+  /** Turns a held take into a hands-free one (slide up to lock). */
+  lock: () => void;
+  /** Throws a take away without sending it, after a tap too short to be a hold. */
+  cancelTap: () => Promise<void>;
   stopAndSubmit: () => Promise<void>;
   retryPending: () => Promise<void>;
   toggle: () => Promise<void>;
@@ -74,6 +88,9 @@ async function discardStaleTake(recorder: { getStatus: () => { canRecord: boolea
   }
   if (stale) await recorder.stop().catch(() => undefined);
 }
+
+/** How long the "hold to record" hint stays up after a plain tap. */
+const HOLD_HINT_MS = 2500;
 
 /** Taps shorter than this are treated as accidental and never sent or counted. */
 const MIN_RECORDING_MS = 1000;
@@ -116,6 +133,13 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
   const [limits, setLimits] = useState<FreeLimits | null>(null);
   const session = useRef<'idle' | 'starting' | 'live' | 'stopping'>('idle');
   const stopAfterStart = useRef(false);
+  const discardAfterStart = useRef(false);
+  const [locked, setLocked] = useState(false);
+  const [holdHint, setHoldHint] = useState(false);
+  const holdHintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (holdHintTimer.current) clearTimeout(holdHintTimer.current);
+  }, []);
   const capping = useRef(false);
   const peakDb = useRef<number | null>(null);
   const meterSamples = useRef(0);
@@ -184,6 +208,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
     }
     if (session.current !== 'live') return;
     session.current = 'stopping';
+    setLocked(false);
     setBusy(true);
     setError(null);
     const durationMs = state.durationMillis;
@@ -210,15 +235,19 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
     }
   }, [finish, recorder, state.durationMillis, t]);
 
-  const start = useCallback(async () => {
+  const begin = useCallback(async (hold: boolean) => {
     if (session.current !== 'idle' || busy) return;
     stopAfterStart.current = false;
+    discardAfterStart.current = false;
     session.current = 'starting';
+    setLocked(!hold);
+    setHoldHint(false);
     setError(null);
     try {
       const permission = await AudioModule.requestRecordingPermissionsAsync();
       if (!permission.granted) {
         session.current = 'idle';
+        setLocked(false);
         setError(t('record.permission'));
         return;
       }
@@ -227,6 +256,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
       // deactivated it), or iOS can hand the recorder a deactivated input.
       await setIsAudioActiveAsync(true).catch(() => undefined);
       if (session.current !== 'starting') {
+        setLocked(false);
         await releaseMicrophone();
         return;
       }
@@ -245,8 +275,9 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
           await recorder.prepareToRecordAsync(RecordingPresets.HIGH_QUALITY);
         }
       }
-      if (stopAfterStart.current || session.current !== 'starting') {
+      if (discardAfterStart.current || stopAfterStart.current || session.current !== 'starting') {
         session.current = 'idle';
+        setLocked(false);
         await recorder.stop().catch(() => undefined);
         await releaseMicrophone();
         return;
@@ -260,11 +291,40 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
       if (stopAfterStart.current) await stopAndSubmit();
     } catch (caught) {
       session.current = 'idle';
+      setLocked(false);
       await recorder.stop().catch(() => undefined);
       await releaseMicrophone();
       setError(errorText(caught, t('errors.generic')));
     }
   }, [busy, recorder, stopAndSubmit, t]);
+
+  const start = useCallback(() => begin(false), [begin]);
+  const startHold = useCallback(() => begin(true), [begin]);
+
+  const lock = useCallback(() => {
+    if (session.current === 'starting' || session.current === 'live') setLocked(true);
+  }, []);
+
+  const cancelTap = useCallback(async () => {
+    setHoldHint(true);
+    if (holdHintTimer.current) clearTimeout(holdHintTimer.current);
+    holdHintTimer.current = setTimeout(() => setHoldHint(false), HOLD_HINT_MS);
+    if (session.current === 'starting') {
+      discardAfterStart.current = true;
+      return;
+    }
+    if (session.current !== 'live') return;
+    session.current = 'stopping';
+    setLocked(false);
+    setQuiet(false);
+    try {
+      await recorder.stop();
+    } catch {
+      // The take is thrown away either way.
+    }
+    await releaseMicrophone();
+    session.current = 'idle';
+  }, [recorder]);
 
   const retryPending = useCallback(async () => {
     if (!pending || busy) return;
@@ -325,12 +385,34 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
       error,
       quiet,
       pending,
+      locked,
+      holdHint,
       start,
+      startHold,
+      lock,
+      cancelTap,
       stopAndSubmit,
       retryPending,
       toggle,
     }),
-    [busy, error, maxSeconds, pending, quiet, retryPending, start, state.durationMillis, state.isRecording, stopAndSubmit, toggle],
+    [
+      busy,
+      cancelTap,
+      error,
+      holdHint,
+      lock,
+      locked,
+      maxSeconds,
+      pending,
+      quiet,
+      retryPending,
+      start,
+      startHold,
+      state.durationMillis,
+      state.isRecording,
+      stopAndSubmit,
+      toggle,
+    ],
   );
 
   return <CaptureContext.Provider value={value}>{children}</CaptureContext.Provider>;

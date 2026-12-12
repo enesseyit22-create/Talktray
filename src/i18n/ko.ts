@@ -222,6 +222,10 @@ export const ko: Dictionary = {
     failedKept: '처리되지 않았습니다. 녹음은 그대로 있습니다.',
     retryKept: '이 녹음 다시 시도',
     longText: '긴 글',
+    holdLabel: '길게 누르기',
+    holdHint: '길게 눌러 녹음하고, 손을 떼면 보내요.',
+    slideToLock: '위로 밀어 잠그기',
+    tapToSend: '잠김. 탭하면 보내요.',
   },
   quick: {
     title: '녹음',

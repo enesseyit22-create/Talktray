@@ -222,6 +222,10 @@ export const it: Dictionary = {
     failedKept: 'Non è andato a buon fine. La registrazione è ancora qui.',
     retryKept: 'Riprova questa registrazione',
     longText: 'Testo lungo',
+    holdLabel: 'Tieni premuto',
+    holdHint: 'Tieni premuto per registrare, rilascia per inviare.',
+    slideToLock: 'Scorri in alto per bloccare',
+    tapToSend: 'Bloccato. Tocca per inviare.',
   },
   quick: {
     title: 'Registra',

@@ -222,6 +222,10 @@ export const ja: Dictionary = {
     failedKept: '処理できませんでした。録音は残っています。',
     retryKept: 'この録音でもう一度',
     longText: '長文',
+    holdLabel: '長押し',
+    holdHint: '長押しで録音、指を離すと送信します。',
+    slideToLock: '上にスライドでロック',
+    tapToSend: 'ロック中。タップで送信。',
   },
   quick: {
     title: '録音',
