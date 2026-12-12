@@ -8,6 +8,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { Aurora } from '@/components/Aurora';
 import { holdWelcomeAnimation, Logo, WelcomeRipples } from '@/components/Brand';
 import { AppText } from '@/components/ui/primitives';
+import { useApp } from '@/data/AppProvider';
 import { useI18n } from '@/i18n';
 import { hasPendingRecord, onAutoRecord } from '@/lib/record-signal';
 import { frameInOverlay, splashBackground, splashLogoFrame, type SplashFrame } from '@/lib/splash-frame';
@@ -19,6 +20,8 @@ const HOLD_MS = 2200;
 const MOVE_MS = 720;
 const FADE_MS = 380;
 const WELCOME_MARK = 128;
+/** Longest the splash waits for the account to load before showing the app anyway. */
+const READY_WAIT_MS = 5000;
 
 type Phase = 'match' | 'play' | 'leave' | 'gone';
 
@@ -36,6 +39,10 @@ function roundFrame(frame: SplashFrame): SplashFrame {
 }
 
 /**
+ * The full logo-and-name intro plays only until the first onboarding is done.
+ * After that, the splash stays until the account has loaded and then fades
+ * straight into the app, so a normal launch does not wait for the animation.
+ *
  * First frame copies the native splash (full-screen color, same logo, same
  * box). The native splash stays up until that frame has laid out and the
  * image has loaded. Only then does the logo travel into the welcome stack
@@ -45,6 +52,7 @@ function roundFrame(frame: SplashFrame): SplashFrame {
 export function WelcomeIntro() {
   const { t } = useI18n();
   const { colors } = useTheme();
+  const { ready, onboardingDone } = useApp();
   const insets = useSafeAreaInsets();
   const rootRef = useRef<View>(null);
   const slotRef = useRef<View>(null);
@@ -62,6 +70,9 @@ export function WelcomeIntro() {
   const [slotBox, setSlotBox] = useState<SplashFrame | null>(null);
   const [imageLoaded, setImageLoaded] = useState(false);
   const [skipIntro, setSkipIntro] = useState(() => hasPendingRecord());
+  const [waitedEnough, setWaitedEnough] = useState(false);
+  const appReady = ready || waitedEnough;
+  const quick = skipIntro || onboardingDone;
   const [phase, setPhase] = useState<Phase>('match');
   const [traveling, setTraveling] = useState(false);
   const [showName, setShowName] = useState(false);
@@ -105,7 +116,11 @@ export function WelcomeIntro() {
 
   useEffect(() => {
     const failsafe = setTimeout(hideNative, 4000);
-    return () => clearTimeout(failsafe);
+    const stopWaiting = setTimeout(() => setWaitedEnough(true), READY_WAIT_MS);
+    return () => {
+      clearTimeout(failsafe);
+      clearTimeout(stopWaiting);
+    };
   }, [hideNative]);
 
   useEffect(() => {
@@ -121,16 +136,16 @@ export function WelcomeIntro() {
   }, []);
 
   useEffect(() => {
-    if (phase !== 'match' || !splashBox || !imageLoaded) return;
+    if (phase !== 'match' || !splashBox || !imageLoaded || !appReady) return;
     const giveUp = setTimeout(() => {
       hideNative();
       setPhase('leave');
     }, 800);
     return () => clearTimeout(giveUp);
-  }, [hideNative, imageLoaded, phase, splashBox]);
+  }, [appReady, hideNative, imageLoaded, phase, splashBox]);
 
   useEffect(() => {
-    if (phase !== 'match' || !splashBox || !imageLoaded || !slotBox) return;
+    if (phase !== 'match' || !splashBox || !imageLoaded || !slotBox || !appReady) return;
     let cancel = false;
     let inner = 0;
     const outer = requestAnimationFrame(() => {
@@ -144,7 +159,7 @@ export function WelcomeIntro() {
         setTraveling(true);
         void hideNative().then(() => {
           if (cancel) return;
-          setPhase(skipIntro ? 'leave' : 'play');
+          setPhase(quick ? 'leave' : 'play');
         });
       });
     });
@@ -153,7 +168,7 @@ export function WelcomeIntro() {
       cancelAnimationFrame(outer);
       if (inner) cancelAnimationFrame(inner);
     };
-  }, [boxH, boxW, hideNative, imageLoaded, left, phase, skipIntro, slotBox, splashBox, top]);
+  }, [appReady, boxH, boxW, hideNative, imageLoaded, left, phase, quick, slotBox, splashBox, top]);
 
   useEffect(() => {
     if (phase !== 'play' || !slotBox) return;
@@ -191,11 +206,11 @@ export function WelcomeIntro() {
 
   useEffect(() => {
     if (phase !== 'leave') return;
-    const duration = skipIntro ? 180 : FADE_MS;
+    const duration = quick ? 200 : FADE_MS;
     veil.value = withTiming(0, { duration });
     const done = setTimeout(() => setPhase('gone'), duration);
     return () => clearTimeout(done);
-  }, [phase, skipIntro, veil]);
+  }, [phase, quick, veil]);
 
   const logoStyle = useAnimatedStyle(() => ({
     left: left.value,

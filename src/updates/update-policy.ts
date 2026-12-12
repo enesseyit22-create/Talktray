@@ -1,5 +1,14 @@
-/** Cold-start check gives up so a slow network cannot hold the splash. */
-export const COLD_START_TIMEOUT_MS = 3500;
+/** A check that does not answer in this time is dropped; nothing waits on it. */
+export const CHECK_TIMEOUT_MS = 20_000;
+
+/**
+ * A download that finishes this soon after launch is applied right away, behind
+ * the logo and "Updating" screen. Later it waits for the next open.
+ */
+export const STARTUP_WINDOW_MS = 4000;
+
+/** Coming back after at least this long counts as a new open. */
+export const RESUME_AFTER_MS = 60 * 1000;
 
 /** Foreground checks are at most about once every 10 minutes. */
 export const FOREGROUND_INTERVAL_MS = 10 * 60 * 1000;
@@ -29,14 +38,31 @@ export function shouldCheckForUpdate(input: {
   return 'check';
 }
 
+/** When the app may restart into a downloaded update: only while it is opening, never mid-use. */
+export type OpenMoment = 'startup' | 'resume' | 'in-use';
+
+export function openMoment(input: {
+  now: number;
+  launchedAt: number;
+  backgroundedAt: number | null;
+  resuming: boolean;
+}): OpenMoment {
+  if (input.now - input.launchedAt < STARTUP_WINDOW_MS) return 'startup';
+  if (input.resuming && input.backgroundedAt != null && input.now - input.backgroundedAt >= RESUME_AFTER_MS) {
+    return 'resume';
+  }
+  return 'in-use';
+}
+
 export function shouldApplyPending(input: {
   enabled: boolean;
   dev: boolean;
   captureActive: boolean;
   updatePending: boolean;
-}): 'skip' | 'defer' | 'reload' {
+  moment: OpenMoment;
+}): 'skip' | 'wait' | 'reload' {
   if (!input.enabled || input.dev || !input.updatePending) return 'skip';
-  if (input.captureActive) return 'defer';
+  if (input.captureActive || input.moment === 'in-use') return 'wait';
   return 'reload';
 }
 

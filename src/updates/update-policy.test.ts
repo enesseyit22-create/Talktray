@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  COLD_START_TIMEOUT_MS,
+  CHECK_TIMEOUT_MS,
   FOREGROUND_INTERVAL_MS,
+  openMoment,
+  RESUME_AFTER_MS,
   settleWithin,
+  STARTUP_WINDOW_MS,
   shouldApplyPending,
   shouldCheckForUpdate,
 } from '@/updates/update-policy';
@@ -20,14 +23,18 @@ describe('update check policy', () => {
   it('skips in development and when updates are disabled', () => {
     expect(shouldCheckForUpdate({ ...base, dev: true, reason: 'cold' })).toBe('skip');
     expect(shouldCheckForUpdate({ ...base, enabled: false, reason: 'cold' })).toBe('skip');
-    expect(shouldApplyPending({ enabled: false, dev: false, captureActive: false, updatePending: true })).toBe('skip');
+    expect(shouldApplyPending({ enabled: false, dev: false, captureActive: false, updatePending: true, moment: 'startup' })).toBe(
+      'skip',
+    );
   });
 
   it('defers while a recording or upload is in progress', () => {
     expect(shouldCheckForUpdate({ ...base, captureActive: true, reason: 'cold' })).toBe('defer');
     expect(shouldCheckForUpdate({ ...base, captureActive: true, reason: 'foreground' })).toBe('defer');
     expect(shouldCheckForUpdate({ ...base, captureActive: true, reason: 'manual' })).toBe('defer');
-    expect(shouldApplyPending({ enabled: true, dev: false, captureActive: true, updatePending: true })).toBe('defer');
+    expect(shouldApplyPending({ enabled: true, dev: false, captureActive: true, updatePending: true, moment: 'startup' })).toBe(
+      'wait',
+    );
   });
 
   it('throttles foreground checks to about once every 10 minutes', () => {
@@ -40,14 +47,26 @@ describe('update check policy', () => {
     expect(shouldCheckForUpdate({ ...base, reason: 'manual', lastCheckAt })).toBe('check');
   });
 
-  it('reloads a downloaded update when nothing is recording', () => {
-    expect(shouldApplyPending({ enabled: true, dev: false, captureActive: false, updatePending: true })).toBe('reload');
-    expect(shouldApplyPending({ enabled: true, dev: false, captureActive: false, updatePending: false })).toBe('skip');
+  it('applies a downloaded update only while the app is opening, never mid-use', () => {
+    const ready = { enabled: true, dev: false, captureActive: false, updatePending: true };
+    expect(shouldApplyPending({ ...ready, moment: 'startup' })).toBe('reload');
+    expect(shouldApplyPending({ ...ready, moment: 'resume' })).toBe('reload');
+    expect(shouldApplyPending({ ...ready, moment: 'in-use' })).toBe('wait');
+    expect(shouldApplyPending({ ...ready, updatePending: false, moment: 'startup' })).toBe('skip');
   });
 
-  it('times out a cold-start check that does not answer in time', async () => {
-    expect(COLD_START_TIMEOUT_MS).toBeGreaterThanOrEqual(3000);
-    expect(COLD_START_TIMEOUT_MS).toBeLessThanOrEqual(4000);
+  it('counts launch and a return after a while as opening', () => {
+    const launchedAt = 0;
+    expect(openMoment({ now: STARTUP_WINDOW_MS - 1, launchedAt, backgroundedAt: null, resuming: false })).toBe('startup');
+    expect(openMoment({ now: STARTUP_WINDOW_MS, launchedAt, backgroundedAt: null, resuming: false })).toBe('in-use');
+    const now = 10 * 60 * 1000;
+    expect(openMoment({ now, launchedAt, backgroundedAt: now - RESUME_AFTER_MS, resuming: true })).toBe('resume');
+    expect(openMoment({ now, launchedAt, backgroundedAt: now - 5000, resuming: true })).toBe('in-use');
+    expect(openMoment({ now, launchedAt, backgroundedAt: now - RESUME_AFTER_MS, resuming: false })).toBe('in-use');
+  });
+
+  it('times out a check that does not answer in time', async () => {
+    expect(CHECK_TIMEOUT_MS).toBeGreaterThan(STARTUP_WINDOW_MS);
     const slow = settleWithin(new Promise((resolve) => setTimeout(() => resolve('late'), 40)), 10);
     await expect(slow).resolves.toEqual({ status: 'timeout' });
     const fast = settleWithin(Promise.resolve('ok'), 30);

@@ -304,19 +304,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await supabase.from('profiles').update({ timezone: deviceZone }).eq('id', userId);
       }
       applyProfile(nextProfile);
-      await configurePurchases(userId);
-      const store = await loadStoreOffers().catch(() => null);
+      const previousGift = giftUserRef.current === userId ? giftUntilRef.current : null;
+      giftUserRef.current = userId;
+      // These three answers do not depend on each other; ask for them together so launch waits once, not three times.
+      const [store, grant, limits] = await Promise.all([
+        configurePurchases(userId).then(() => loadStoreOffers().catch(() => null)),
+        readOwnProOverride(userId),
+        loadFreeLimits().catch(() => null),
+      ]);
       const storeIsPro = store?.isPro ?? false;
       const storeRead: StoreRead = store ? (store.isPro ? 'pro' : 'free') : 'failed';
       storePro.current = storeIsPro;
-      const previousGift = giftUserRef.current === userId ? giftUntilRef.current : null;
-      giftUserRef.current = userId;
-      const grant = await readOwnProOverride(userId);
       const giftRead: GiftRead = grant.status === 'active' ? 'active' : grant.status === 'inactive' ? 'inactive' : 'unknown';
       if (giftUserRef.current !== userId) return;
       const until = nextGiftUntil(previousGift, grant);
       giftUntilRef.current = until;
-      const limits = await loadFreeLimits().catch(() => null);
       const isPro = storeIsPro || overrideIsActive(until);
       const anchor = usageAnchor({
         isPro,

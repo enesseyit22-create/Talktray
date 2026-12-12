@@ -7,7 +7,9 @@ import { AppState, Platform } from 'react-native';
 import { isCaptureBusy, subscribeCaptureBusy } from '@/capture/activity';
 import { UpdateOverlay } from '@/updates/UpdateOverlay';
 import {
-  COLD_START_TIMEOUT_MS,
+  CHECK_TIMEOUT_MS,
+  openMoment,
+  PENDING_RELOAD_DELAY_MS,
   settleWithin,
   shouldApplyPending,
   shouldCheckForUpdate,
@@ -23,28 +25,36 @@ type UpdateValue = {
   updateId: string;
   channel: string | null;
   runtimeVersion: string | null;
-  promptVisible: boolean;
   check: (force?: boolean) => Promise<void>;
   restart: () => Promise<void>;
-  dismiss: () => void;
 };
 
 const UpdateContext = createContext<UpdateValue | null>(null);
+
+/** When this copy of the app started running. */
+const LAUNCHED_AT = Date.now();
 
 function updatesOn() {
   return Platform.OS !== 'web' && Updates.isEnabled;
 }
 
+/**
+ * Updates download quietly in the background and never interrupt someone who is
+ * using the app. A downloaded update is applied only while the app is opening
+ * (launch, or coming back after a while), behind the logo and "Updating" screen.
+ * There is no "restart to update" card.
+ */
 export function UpdateProvider({ children }: { children: ReactNode }) {
   const native = Updates.useUpdates();
   const [status, setStatus] = useState<UpdateStatus>(updatesOn() && !__DEV__ ? 'idle' : 'unavailable');
   const [phase, setPhase] = useState<ApplyPhase | null>(null);
-  const [promptVisible, setPromptVisible] = useState(false);
+  const backgroundedAt = useRef<number | null>(null);
   const lastCheckAt = useRef<number | null>(null);
-  const pendingNow = useRef(false);
-  const deferred = useRef<UpdateReason | 'pending' | null>(null);
+  const pending = useRef(false);
+  const deferred = useRef<UpdateReason | null>(null);
   const applying = useRef(false);
   const checking = useRef(false);
+  const fetching = useRef(false);
 
   const showOverlay = useCallback((next: ApplyPhase) => {
     setPhase(next);
@@ -52,18 +62,12 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const reloadNow = useCallback(async () => {
-    if (applying.current) return;
-    if (isCaptureBusy()) {
-      deferred.current = 'pending';
-      setPhase(null);
-      return;
-    }
+    if (applying.current || isCaptureBusy()) return;
     applying.current = true;
     showOverlay('restart');
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    await new Promise((resolve) => setTimeout(resolve, PENDING_RELOAD_DELAY_MS));
     if (isCaptureBusy()) {
       applying.current = false;
-      deferred.current = 'pending';
       setPhase(null);
       return;
     }
@@ -76,27 +80,64 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
     }
   }, [showOverlay]);
 
+  /** Restart into the downloaded update, but only while the app is opening. */
+  const applyIfOpening = useCallback(
+    async (resuming: boolean) => {
+      const decision = shouldApplyPending({
+        enabled: updatesOn(),
+        dev: __DEV__,
+        captureActive: isCaptureBusy(),
+        updatePending: pending.current,
+        moment: openMoment({
+          now: Date.now(),
+          launchedAt: LAUNCHED_AT,
+          backgroundedAt: backgroundedAt.current,
+          resuming,
+        }),
+      });
+      if (decision === 'reload') await reloadNow();
+    },
+    [reloadNow],
+  );
+
+  /** Download with no screen; the user keeps using the app. */
+  const fetchQuietly = useCallback(async () => {
+    if (fetching.current || applying.current) return;
+    fetching.current = true;
+    try {
+      const fetched = await Updates.fetchUpdateAsync();
+      if (fetched.isNew) {
+        pending.current = true;
+        setStatus('ready');
+        await applyIfOpening(false);
+      } else if (!pending.current) {
+        setStatus('current');
+      }
+    } catch {
+      setStatus('error');
+    } finally {
+      fetching.current = false;
+    }
+  }, [applyIfOpening]);
+
+  /** Settings button: the user asked, so download with the updating screen and open it. */
   const downloadAndReload = useCallback(async () => {
     if (applying.current) return;
-    if (isCaptureBusy()) {
-      deferred.current = 'manual';
-      return;
-    }
     applying.current = true;
     showOverlay('download');
     try {
       const fetched = await Updates.fetchUpdateAsync();
-      if (isCaptureBusy()) {
+      if (!fetched.isNew && !pending.current) {
         applying.current = false;
-        deferred.current = 'pending';
         setPhase(null);
+        setStatus('current');
         return;
       }
-      if (!fetched.isNew) {
+      if (isCaptureBusy()) {
         applying.current = false;
+        pending.current = true;
         setPhase(null);
-        if (pendingNow.current) await reloadNow();
-        else setStatus('current');
+        setStatus('ready');
         return;
       }
       setPhase('restart');
@@ -106,7 +147,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
       setPhase(null);
       setStatus('error');
     }
-  }, [reloadNow, showOverlay]);
+  }, [showOverlay]);
 
   const check = useCallback(
     async (reason: UpdateReason) => {
@@ -126,14 +167,17 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
         deferred.current = reason;
         return;
       }
+      if (reason === 'manual' && pending.current) {
+        await reloadNow();
+        return;
+      }
       if (checking.current || applying.current) return;
       checking.current = true;
       setStatus('checking');
       try {
-        const timeout = reason === 'cold' ? COLD_START_TIMEOUT_MS : 20_000;
-        const result = await settleWithin(Updates.checkForUpdateAsync(), timeout);
+        const result = await settleWithin(Updates.checkForUpdateAsync(), CHECK_TIMEOUT_MS);
         if (result.status === 'timeout') {
-          setStatus('idle');
+          setStatus(pending.current ? 'ready' : 'idle');
           return;
         }
         lastCheckAt.current = Date.now();
@@ -142,72 +186,50 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
           return;
         }
         if (!result.value.isAvailable) {
-          setStatus('current');
+          setStatus(pending.current ? 'ready' : 'current');
           return;
         }
-        if (isCaptureBusy()) {
-          deferred.current = reason;
-          setStatus('ready');
-          return;
-        }
-        await downloadAndReload();
+        if (reason === 'manual') await downloadAndReload();
+        else void fetchQuietly();
       } finally {
         checking.current = false;
       }
     },
-    [downloadAndReload],
+    [downloadAndReload, fetchQuietly, reloadNow],
   );
 
-  const applyPending = useCallback(async () => {
-    const decision = shouldApplyPending({
-      enabled: updatesOn(),
-      dev: __DEV__,
-      captureActive: isCaptureBusy(),
-      updatePending: true,
-    });
-    if (decision === 'defer') {
-      deferred.current = 'pending';
-      return;
-    }
-    if (decision === 'reload') await reloadNow();
-  }, [reloadNow]);
-
   useEffect(() => {
-    pendingNow.current = native.isUpdatePending;
-  }, [native.isUpdatePending]);
-
-  useEffect(() => {
-    const decision = shouldApplyPending({
-      enabled: updatesOn(),
-      dev: __DEV__,
-      captureActive: isCaptureBusy(),
-      updatePending: native.isUpdatePending,
-    });
-    if (decision === 'defer') deferred.current = 'pending';
-    if (decision !== 'reload') return;
-    const timer = setTimeout(() => void reloadNow(), 0);
-    return () => clearTimeout(timer);
-  }, [native.isUpdatePending, reloadNow]);
+    if (!native.isUpdatePending) return;
+    pending.current = true;
+    void applyIfOpening(false);
+  }, [applyIfOpening, native.isUpdatePending]);
 
   useEffect(() => {
     const start = setTimeout(() => void check('cold'), 0);
     const sub = AppState.addEventListener('change', (next) => {
-      if (next === 'active') void check('foreground');
+      if (next === 'background') {
+        backgroundedAt.current = Date.now();
+        return;
+      }
+      if (next !== 'active') return;
+      void (async () => {
+        await applyIfOpening(true);
+        if (!applying.current) await check('foreground');
+      })();
     });
     const stop = subscribeCaptureBusy((active) => {
       if (active) return;
       const waiting = deferred.current;
       if (!waiting) return;
       deferred.current = null;
-      if (waiting === 'pending') void applyPending();
-      else void check(waiting);
+      void check(waiting);
     });
     return () => {
       clearTimeout(start);
       sub.remove();
       stop();
     };
-  }, [applyPending, check]);
+  }, [applyIfOpening, check]);
 
   const value = useMemo<UpdateValue>(
     () => ({
@@ -216,15 +238,13 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
       updateId: Updates.updateId ?? 'embedded',
       channel: Updates.channel,
       runtimeVersion: Updates.runtimeVersion,
-      promptVisible,
       check: (force) => check(force ? 'manual' : 'foreground'),
       restart: async () => {
         if (!updatesOn() || __DEV__) return;
         await reloadNow();
       },
-      dismiss: () => setPromptVisible(false),
     }),
-    [check, promptVisible, reloadNow, status],
+    [check, reloadNow, status],
   );
 
   return (
