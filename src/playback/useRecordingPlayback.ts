@@ -25,8 +25,14 @@ export function useRecordingPlayback() {
   const [failedId, setFailedId] = useState<string | null>(null);
 
   // Effects only touch the player. "Playing" is read from the player status, so no state is set here.
+  // Pause only a player that is really playing. On iPhone, pause() also turns the audio
+  // session off about 100 ms later when nothing else plays. Pausing the idle player at the
+  // start of every take did exactly that while the home screen was recording: the microphone
+  // stopped after the first moment, the file stayed about 60 KB however long the take was,
+  // and the server answered STT_SILENT ("Ses alınamadı"). The long-text screen has no player,
+  // which is why it kept working.
   useEffect(() => {
-    if (capture.isRecording) player.pause();
+    if (capture.isRecording && player.playing) player.pause();
   }, [capture.isRecording, player]);
 
   // At the end, only stop. Seeking back here would restart playback on iOS (the player keeps its

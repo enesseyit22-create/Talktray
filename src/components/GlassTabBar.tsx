@@ -44,7 +44,8 @@ export function GlassTabBar({ state, navigation }: TabBarProps) {
   const { t } = useI18n();
   const capture = useCapture();
   const stage = useProcessingStage(capture.busy && !capture.isRecording);
-  // Home shows these hints under its own record button already.
+  // Home shows these hints and errors under its own record button already. Drawing them
+  // here too put a second copy over the home screen's cards.
   const onHome = state.routes[state.index]?.name === 'home';
   const barHeight = tabBarBlockHeight(PixelRatio.getFontScale());
   const tabs = state.routes.filter((route) => route.name !== 'record' && route.name !== 'inbox');
@@ -74,7 +75,7 @@ export function GlassTabBar({ state, navigation }: TabBarProps) {
   };
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { bottom: Math.max(insets.bottom, 10) }]}>
-      {capture.isRecording && capture.quiet ? (
+      {capture.isRecording && capture.quiet && !onHome ? (
         <AppText size={12} weight="semibold" color={colors.danger} numberOfLines={2} style={styles.error}>
           {t('record.quiet')}
         </AppText>
@@ -86,8 +87,13 @@ export function GlassTabBar({ state, navigation }: TabBarProps) {
         <AppText size={12} weight="semibold" color={colors.tabActive} numberOfLines={2} style={styles.error}>
           {t('record.holdHint')}
         </AppText>
-      ) : capture.error ? (
-        <AppText size={12} color={colors.danger} numberOfLines={2} style={styles.error}>
+      ) : capture.error && !onHome ? (
+        <AppText
+          size={12}
+          color={colors.danger}
+          numberOfLines={2}
+          style={[styles.error, styles.errorPill, { backgroundColor: colors.glassStrong }]}
+        >
           {capture.error}
         </AppText>
       ) : null}
@@ -167,4 +173,5 @@ const styles = StyleSheet.create({
     top: -CAPTURE_SIZE / 2 - 28,
     textAlign: 'center',
   },
+  errorPill: { borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6, overflow: 'hidden' },
 });
