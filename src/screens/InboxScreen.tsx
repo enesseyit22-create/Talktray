@@ -1,4 +1,4 @@
-import { Archive, Bell, ChevronRight, Share2, Users } from 'lucide-react-native';
+import { Archive, Bell, ChevronRight, Share2, Trash2, Users } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Pressable, ScrollView, Share, View } from 'react-native';
@@ -10,7 +10,6 @@ import { CaptureTools, ExampleLinks } from '@/components/CaptureTools';
 import { tabBarClearance } from '@/components/GlassTabBar';
 import { ItemCard } from '@/components/ItemCard';
 import { useCapture } from '@/capture/CaptureProvider';
-import { RecordOrb } from '@/components/RecordOrb';
 import { RecordingCard } from '@/components/RecordingCard';
 import { SearchBar } from '@/components/SearchBar';
 import { EditSheet, type EditableItem } from '@/components/EditSheet';
@@ -55,7 +54,6 @@ export function InboxScreen() {
   const [tip, setTip] = useState(false);
   const [query, setQuery] = useState('');
   // A finger slid up on the record button to lock the take must not scroll the page.
-  const [holdingOrb, setHoldingOrb] = useState(false);
   const searching = query.trim().length > 0;
   const shownItems = items.filter((item) => !undo.hiddenItemIds.includes(item.id));
   const shownRecordings = recordings.filter((recording) => !undo.hiddenRecordingIds.includes(recording.id));
@@ -154,7 +152,7 @@ export function InboxScreen() {
   };
   return (
     <Aurora>
-      <ScrollView scrollEnabled={!holdingOrb} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: Math.max(insets.top, 16) + 4, paddingBottom: tabBarClearance(insets.bottom) + 120, gap: 18 }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: Math.max(insets.top, 16) + 4, paddingBottom: tabBarClearance(insets.bottom) + 120, gap: 18 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <AppText size={28} weight="extrabold" numberOfLines={2}>
@@ -184,27 +182,6 @@ export function InboxScreen() {
           </Pressable>
         </View>
         <View style={{ alignItems: 'center', gap: 4 }}>
-          <RecordOrb
-            size={128}
-            recording={capture.isRecording}
-            accessibilityLabel={t('tabs.record')}
-            processing={capture.busy && !capture.isRecording}
-            label={
-              capture.isRecording
-                ? recordingClock(capture.durationMillis, capture.maxSeconds)
-                : capture.busy
-                  ? undefined
-                  : t('record.holdLabel')
-            }
-            locked={capture.locked}
-            onHoldStart={() => void capture.startHold()}
-            onHoldEnd={() => void capture.stopAndSubmit()}
-            onLock={capture.lock}
-            onTap={() => void capture.cancelTap()}
-            onStop={() => void capture.stopAndSubmit()}
-            onToggle={() => void capture.toggle()}
-            onHoldChange={setHoldingOrb}
-          />
           <Pressable onPress={() => setFilter('today')} accessibilityRole="button" style={{ minHeight: 36, justifyContent: 'center' }}>
             <AppText size={14} weight="semibold" color={colors.muted}>
               {todayCount ? t('home.todayCount', { count: todayCount }) : t('home.todayEmpty')}
@@ -304,13 +281,14 @@ export function InboxScreen() {
               <EmptyState
                 title={t(filter === 'overdue' ? 'overdue.emptyTitle' : 'home.emptyTitle')}
                 body={t(filter === 'overdue' ? 'overdue.emptyBody' : 'home.emptyBody')}
-              />
-              {filter === 'today' || filter === 'all' ? (
-                <AppText color={colors.muted} style={{ textAlign: 'center' }}>
-                  {t('home.example')}
-                </AppText>
-              ) : null}
-              {listEmpty ? <ExampleLinks /> : null}
+              >
+                {filter === 'today' || filter === 'all' ? (
+                  <AppText color={colors.muted} style={{ textAlign: 'center' }}>
+                    {t('home.example')}
+                  </AppText>
+                ) : null}
+                {listEmpty ? <ExampleLinks /> : null}
+              </EmptyState>
             </View>
           ) : (
             shown.map((item) => (
@@ -431,10 +409,15 @@ export function InboxScreen() {
               {t('home.recent')}
             </AppText>
             {recordings.length ? (
-              <Pressable onPress={() => setConfirm({ kind: 'recordings' })} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 4 }}>
-                <AppText size={13} weight="semibold" color={colors.danger}>
-                  {t('history.clear')}
-                </AppText>
+              // Quiet icon instead of red text, so deleting every recording is not one stray tap away.
+              // It still opens the confirmation sheet.
+              <Pressable
+                onPress={() => setConfirm({ kind: 'recordings' })}
+                accessibilityRole="button"
+                accessibilityLabel={t('history.clear')}
+                style={{ minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Trash2 color={colors.soft} size={18} />
               </Pressable>
             ) : null}
           </View>

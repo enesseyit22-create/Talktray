@@ -74,7 +74,19 @@ export function GlassCard({
   padding?: number;
 }) {
   const { colors, scheme } = useTheme();
-  const inner = (
+  // On Android the blur view ignores the card's rounded corners and padding and paints a
+  // lighter square inside every card. A plain, slightly stronger surface looks clean there.
+  const inner = Platform.OS === 'android' ? (
+    <View
+      style={[
+        styles.card,
+        { backgroundColor: colors.glassStrong, borderColor: colors.glassBorder, padding },
+        style,
+      ]}
+    >
+      {children}
+    </View>
+  ) : (
     <BlurView
       intensity={scheme === 'dark' ? 36 : 28}
       tint={scheme === 'dark' ? 'dark' : 'light'}
@@ -244,7 +256,7 @@ export function Chip({
   );
 }
 
-export function EmptyState({ title, body }: { title: string; body: string }) {
+export function EmptyState({ title, body, children }: { title: string; body: string; children?: ReactNode }) {
   const { colors } = useTheme();
   return (
     <GlassCard style={{ alignItems: 'center', gap: 8 }}>
@@ -257,6 +269,7 @@ export function EmptyState({ title, body }: { title: string; body: string }) {
       <AppText color={colors.muted} style={styles.emptyCopy}>
         {body}
       </AppText>
+      {children}
     </GlassCard>
   );
 }

@@ -1,6 +1,6 @@
 import { BlurView } from 'expo-blur';
 import { CircleCheck, CircleUser, House, NotebookPen } from 'lucide-react-native';
-import { PixelRatio, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { PixelRatio, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useCapture } from '@/capture/CaptureProvider';
@@ -73,7 +73,23 @@ export function GlassTabBar({ state, navigation }: TabBarProps) {
       </Pressable>
     );
   };
+  // The bar is solid so scrolled content never reads through it, and a strip of page
+  // colour fills the gap between the bar and the screen edge.
+  const barFill = scheme === 'dark' ? '#241E48' : '#FFFFFF';
+  const barStyle = [styles.bar, { height: barHeight, backgroundColor: barFill, borderColor: colors.glassBorder }];
+  const barTabs = (
+    <>
+      {tabs.slice(0, mid).map(renderTab)}
+      <View pointerEvents="none" style={{ width: cluster }} />
+      {tabs.slice(mid).map(renderTab)}
+    </>
+  );
   return (
+    <>
+    <View
+      pointerEvents="none"
+      style={[styles.underlay, { height: Math.max(insets.bottom, 10) + barHeight / 2, backgroundColor: colors.bg }]}
+    />
     <View pointerEvents="box-none" style={[styles.wrap, { bottom: Math.max(insets.bottom, 10) }]}>
       {capture.isRecording && capture.quiet && !onHome ? (
         <AppText size={12} weight="semibold" color={colors.danger} numberOfLines={2} style={styles.error}>
@@ -97,16 +113,13 @@ export function GlassTabBar({ state, navigation }: TabBarProps) {
           {capture.error}
         </AppText>
       ) : null}
-      <BlurView
-        intensity={scheme === 'dark' ? 42 : 30}
-        tint={scheme === 'dark' ? 'dark' : 'light'}
-        blurMethod="dimezisBlurViewSdk31Plus"
-        style={[styles.bar, { height: barHeight, backgroundColor: colors.glassStrong, borderColor: colors.glassBorder }]}
-      >
-        {tabs.slice(0, mid).map(renderTab)}
-        <View pointerEvents="none" style={{ width: cluster }} />
-        {tabs.slice(mid).map(renderTab)}
-      </BlurView>
+      {Platform.OS === 'android' ? (
+        <View style={barStyle}>{barTabs}</View>
+      ) : (
+        <BlurView intensity={scheme === 'dark' ? 42 : 30} tint={scheme === 'dark' ? 'dark' : 'light'} style={barStyle}>
+          {barTabs}
+        </BlurView>
+      )}
       <View pointerEvents="box-none" style={[styles.captureColumn, { height: columnHeight }]}>
         <RecordOrb
           size={CAPTURE_SIZE}
@@ -137,11 +150,13 @@ export function GlassTabBar({ state, navigation }: TabBarProps) {
         </View>
       </View>
     </View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: { position: 'absolute', left: 16, right: 16 },
+  underlay: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   bar: {
     borderRadius: 32,
     borderWidth: 1,
