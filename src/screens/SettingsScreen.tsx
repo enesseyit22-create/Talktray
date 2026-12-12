@@ -474,6 +474,7 @@ export function SettingsScreen() {
           <AppText>
             {Platform.OS === 'android' ? t('profile.androidSteps') : t('profile.widgetSteps')}
           </AppText>
+          {Platform.OS === 'ios' ? <AppText>{t('profile.actionButtonSteps')}</AppText> : null}
           <AppText size={13} color={colors.muted}>
             {t('profile.captureBody')}
           </AppText>

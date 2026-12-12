@@ -4,7 +4,7 @@ import * as Notifications from 'expo-notifications';
 
 import type { InboxItem } from '@/domain/types';
 import { translate } from '@/i18n/translate';
-import { digestStats, nextDigestAt } from '@/lib/weekly-digest';
+import { digestStats, morningCount, nextDigestAt, nextMorningAt } from '@/lib/weekly-digest';
 import {
   exactDateTrigger,
   planReminders,
@@ -274,5 +274,38 @@ export async function syncWeeklyDigest(items: InboxItem[], locale: string, timeZ
     });
   } catch (error) {
     console.warn('[notifications] weekly digest failed', error);
+  }
+}
+
+const MORNING_ID = 'digest:morning';
+
+/**
+ * One notification at 08:30 with how many items are due that day. Rescheduled with a fresh
+ * count every time the app syncs reminders; skipped on a day with nothing due.
+ */
+export async function syncMorningDigest(items: InboxItem[], locale: string, timeZone: string, enabled: boolean) {
+  if (Platform.OS === 'web') return;
+  try {
+    await Notifications.cancelScheduledNotificationAsync(MORNING_ID).catch(() => undefined);
+    if (!enabled || !notificationsAllowed(await Notifications.getPermissionsAsync())) return;
+    const at = nextMorningAt(new Date(), timeZone);
+    const count = morningCount(items, at, timeZone);
+    if (count === 0) return;
+    const channelId = Platform.OS === 'android' ? CHANNEL : undefined;
+    await Notifications.scheduleNotificationAsync({
+      identifier: MORNING_ID,
+      content: {
+        title: translate(locale, 'digest.morningTitle'),
+        body: translate(locale, 'digest.morningBody', { count }),
+        sound: 'default',
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: at,
+        ...(channelId ? { channelId } : {}),
+      },
+    });
+  } catch (error) {
+    console.warn('[notifications] morning digest failed', error);
   }
 }

@@ -578,7 +578,7 @@ function UsageChip({ line }: { line: ReturnType<typeof usageHeadline> }) {
       ? t('home.usagePro', { count: line.count, limit: line.limit })
       : line.kind === 'open'
         ? String(line.count)
-        : t('home.usageChip', { count: line.count, limit: line.limit });
+        : t('home.usageLeft', { left: Math.max(0, line.limit - line.count) });
   return (
     <View
       style={{

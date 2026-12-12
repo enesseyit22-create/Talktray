@@ -32,7 +32,7 @@ import { cleanLongText } from '../../shared/parse/long-text';
 import { parseVoiceCommands, type VoiceAction } from '../../shared/parse/commands';
 import { inferCategory } from '../../shared/parse/category';
 import { touchPresence } from '@/services/presence';
-import { cancelRemindersForItem, ensureReminderChannel, promptExactAlarmOnce, requestReminderPermission, syncItemNotifications, syncWeeklyDigest } from '@/services/notifications';
+import { cancelRemindersForItem, ensureReminderChannel, promptExactAlarmOnce, requestReminderPermission, syncItemNotifications, syncMorningDigest, syncWeeklyDigest } from '@/services/notifications';
 import { mergeReminderSources, type ReminderSource } from '@/services/reminder-schedule';
 import { loadSharedReminderSources, onSharedRemindersChanged } from '@/services/shared-reminders';
 import {
@@ -650,6 +650,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         profile.reminderOffsets,
       );
       void syncWeeklyDigest(items, profile.locale, profile.timezone, profile.notificationsEnabled);
+      void syncMorningDigest(items, profile.locale, profile.timezone, profile.notificationsEnabled);
     };
     // Typing in an item changes it on every key. Reschedule once the edits settle.
     const timer = setTimeout(run, 800);
