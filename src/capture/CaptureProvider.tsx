@@ -88,13 +88,17 @@ const SILENT_PEAK_DB = -58;
 const SILENT_MIN_SAMPLES = 8;
 
 /**
- * Hands the microphone back to the system after a take. Without this the iOS audio
- * session stays in record mode, the orange microphone indicator stays on, and the
- * next take can start against a half-open session.
+ * Hands the microphone back to the system after a take. Switching the mode to playback
+ * releases the input, so the orange microphone indicator goes off.
+ *
+ * The session is left active on purpose, the same way the long-text screen does it.
+ * Deactivating it here (setIsAudioActiveAsync(false)) made every home-screen take start
+ * from a cold session on iPhone: the input took up to a second to come back, short takes
+ * were recorded mostly silent, and Whisper sent back STT_SILENT. The long-text screen,
+ * which never deactivates, did not have the problem.
  */
 async function releaseMicrophone() {
   await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false }).catch(() => undefined);
-  await setIsAudioActiveAsync(false).catch(() => undefined);
 }
 
 export function CaptureProvider({ children }: { children: ReactNode }) {
@@ -219,8 +223,8 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
         return;
       }
       await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
-      // The last take ended with setIsAudioActiveAsync(false). Turn the session back on
-      // before preparing, or iOS can hand the recorder a deactivated input.
+      // Make sure the session is on before preparing (another app or a call may have
+      // deactivated it), or iOS can hand the recorder a deactivated input.
       await setIsAudioActiveAsync(true).catch(() => undefined);
       if (session.current !== 'starting') {
         await releaseMicrophone();
