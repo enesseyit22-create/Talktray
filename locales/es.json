@@ -3,7 +3,8 @@
     "CFBundleDisplayName": "Talktray",
     "NSMicrophoneUsageDescription": "Talktray graba tu voz para convertir una idea en tareas, recordatorios y notas.",
     "NSCalendarsUsageDescription": "Talktray puede añadir a tu calendario los eventos que confirmes.",
-    "NSRemindersUsageDescription": "Talktray puede guardar en Recordatorios los avisos que confirmes."
+    "NSRemindersUsageDescription": "Talktray puede guardar en Recordatorios los avisos que confirmes.",
+    "NSUserTrackingUsageDescription": "Este identificador se usa para mostrarte anuncios más relevantes. Puedes rechazarlo y seguir usando la app."
   },
   "android": {
     "app_name": "Talktray"

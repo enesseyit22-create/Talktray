@@ -11,7 +11,7 @@ import { asLocale, deviceLocale, resolveLocalePreference, translate, useI18n, ty
 import { isSupabaseConfigured } from '@/lib/config';
 import { processErrorKey, RecordingKeptError, SilentTakeError } from '@/lib/errors';
 import { ACCESS_REFRESH_MS, subscribeAccessChanges } from '@/lib/access-sync';
-import { loadFreeLimits, readFreeLimits, zonedDayStart, type FreeLimits } from '@/lib/free-limits';
+import { loadFreeLimits, readFreeLimits, zonedDayStart } from '@/lib/free-limits';
 import { timeZoneForRequest } from '@/lib/format';
 import { fetchAllPages } from '@/lib/fetch-all';
 import { completedRetentionDays, isMissingRpc, itemUpdatePayload, restoreFailedWrites, type GiftRead, type StoreRead } from '@/lib/sync-rules';
@@ -19,7 +19,8 @@ import { createId } from '@/lib/id';
 import { isRetryableProcessCode, retryAsync } from '@/lib/retry';
 import { overrideIsActive } from '@/lib/pro-grant';
 import { readOwnProOverride } from '@/lib/pro-override';
-import { mergeUsageState, nextGiftUntil, nextPlanLimit } from '@/lib/pro-usage';
+import { displayedRecordingLimit, type AdBonusSnapshot } from '@/lib/ad-bonus';
+import { mergeUsageState, nextGiftUntil } from '@/lib/pro-usage';
 import { confirmedPlan, type PlanStatus } from '@/lib/usage-label';
 import { supabase } from '@/lib/supabase';
 import { signInWithApple, signInWithGoogle } from '@/services/auth';
@@ -31,6 +32,7 @@ import { markRatingAsked, noteSavedRecording, rememberFirstOpen } from '@/servic
 import { cleanLongText } from '../../shared/parse/long-text';
 import { parseVoiceCommands, type VoiceAction } from '../../shared/parse/commands';
 import { inferCategory } from '../../shared/parse/category';
+import { grantAdBonusRecording, readAdBonusSnapshot } from '@/services/ad-bonus';
 import { touchPresence } from '@/services/presence';
 import { cancelRemindersForItem, ensureReminderChannel, promptExactAlarmOnce, requestReminderPermission, syncItemNotifications, syncMorningDigest, syncWeeklyDigest } from '@/services/notifications';
 import { mergeReminderSources, type ReminderSource } from '@/services/reminder-schedule';
@@ -124,6 +126,9 @@ type AppValue = {
   purchase: (plan: 'monthly' | 'yearly') => Promise<PurchaseResult>;
   restore: () => Promise<RestoreResult>;
   clearBanner: () => void;
+  /** Rewarded-ad credits for this usage period. Null until the server reports them. */
+  adBonus: AdBonusSnapshot | null;
+  grantAdBonus: () => Promise<'granted' | 'daily_cap' | 'pro' | 'unavailable'>;
   /** True when the last account load failed and the banner should retry it. */
   loadFailed: boolean;
   retryLoad: () => void;
@@ -222,6 +227,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     limit: recordingLimit(false),
     isPro: false,
   });
+  const [adBonus, setAdBonus] = useState<AdBonusSnapshot | null>(null);
+  const adBonusRef = useRef<AdBonusSnapshot | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [voiceActions, setVoiceActions] = useState<VoiceAction[] | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
@@ -341,6 +348,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
           rememberPremiumStart(startedAt, nextProfile.timezone, setProfile, setUsage);
         });
       }
+      const bonusRead = isPro ? null : await readAdBonusSnapshot().catch(() => null);
+      adBonusRef.current = bonusRead?.bonus ?? null;
+      const settingsLimit = limits ? limits.free_recordings_per_month : undefined;
+      let limit = displayedRecordingLimit({
+        isPro,
+        wasPro: false,
+        currentLimit: recordingLimit(false),
+        settingsLimit: isPro ? undefined : settingsLimit,
+        bonusInPeriod: bonusRead?.bonus.period ?? 0,
+      });
+      if (!isPro && settingsLimit === undefined && bonusRead && bonusRead.freeMonthLimit !== undefined) {
+        limit = bonusRead.freeMonthLimit == null ? Number.MAX_SAFE_INTEGER : bonusRead.freeMonthLimit;
+      }
       flushSync(() => {
         setUser({ id: userId, email, provider: authProvider(sessionUser) });
         setItems(itemRows.map(mapItem));
@@ -348,10 +368,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setLoadFailed(false);
         setEntitlement({ storeRead, gift: giftRead });
         setGiftUntil(until);
+        setAdBonus(bonusRead?.bonus ?? null);
         setUsage({
           period,
           count,
-          limit: isPro ? recordingLimit(true) : freeMonthLimit(limits),
+          limit,
           isPro,
         });
         setAppMode('supabase');
@@ -477,11 +498,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (grant.status === 'unknown' && !limits) return;
         setUsage((current) => {
           const isPro = storePro.current || overrideIsActive(until);
-          const limit = nextPlanLimit({
+          const limit = displayedRecordingLimit({
             isPro,
             wasPro: current.isPro,
             currentLimit: current.limit,
-            freeMonthLimit: limits ? limits.free_recordings_per_month : undefined,
+            settingsLimit: limits ? limits.free_recordings_per_month : undefined,
+            bonusInPeriod: isPro ? 0 : (adBonusRef.current?.period ?? 0),
           });
           if (current.isPro === isPro && current.limit === limit) return current;
           return { ...current, isPro, limit };
@@ -733,6 +755,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
       items,
       recordings,
       usage,
+      adBonus,
+      grantAdBonus: async () => {
+        const planNow = confirmedPlan({
+          mode,
+          usageIsPro: usage.isPro,
+          storeRead: entitlement?.storeRead ?? null,
+          gift: entitlement?.gift ?? null,
+        });
+        if (planNow !== 'free' || mode !== 'supabase') return 'pro';
+        await touchPresence(false);
+        const result = await grantAdBonusRecording();
+        if (result.kind === 'unavailable') return 'unavailable';
+        adBonusRef.current = result.bonus;
+        setAdBonus(result.bonus);
+        if (result.kind === 'granted') {
+          setUsage((current) => {
+            if (current.isPro) return current;
+            const limit = result.freeMonthLimit == null ? Number.MAX_SAFE_INTEGER : result.freeMonthLimit;
+            return { ...current, limit };
+          });
+        }
+        return result.kind;
+      },
       plan: confirmedPlan({
         mode,
         usageIsPro: usage.isPro,
@@ -892,6 +937,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setGiftUntil(null);
         setEntitlement(null);
         setLoadFailed(false);
+        adBonusRef.current = null;
+        setAdBonus(null);
         setUser(null);
         setItems([]);
         setRecordings([]);
@@ -915,6 +962,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         giftUserRef.current = null;
         setGiftUntil(null);
         setEntitlement(null);
+        adBonusRef.current = null;
+        setAdBonus(null);
         setUser(null);
         setItems([]);
         setRecordings([]);
@@ -1737,6 +1786,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ready,
     recordings,
     snapshotDemo,
+    adBonus,
     entitlement,
     giftUntil,
     usage,
@@ -1774,11 +1824,6 @@ async function purgeFromDevice(removed: InboxItem[]): Promise<void> {
       await removeItemFromDevice(item.calendarEventId).catch(() => undefined);
     }),
   );
-}
-
-function freeMonthLimit(limits: FreeLimits | null): number {
-  if (!limits || limits.free_recordings_per_month == null) return Number.MAX_SAFE_INTEGER;
-  return limits.free_recordings_per_month;
 }
 
 function countCompleted(recordings: Recording[], timeZone: string, anchor: Date | null = null) {

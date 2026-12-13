@@ -730,5 +730,13 @@ export const ko: Dictionary = {
     itemsHint: 'Counts of tasks, reminders, events, shopping and notes',
     familiesHint: 'Shared lists and member counts',
   },
+  ads: {
+    rewarded: '광고를 보고 무료 녹음 1회 받기',
+    cap: '하루에 최대 3회.',
+    earned: '무료 녹음 1회를 받았어요.',
+    dailyCap: '오늘 광고로 받을 수 있는 3회를 모두 썼어요.',
+    unavailable: '광고를 끝까지 보지 못했어요. 잠시 후 다시 시도해 주세요.',
+    loading: '광고를 불러오는 중…',
+  },
   boot: '받은함을 여는 중',
 };

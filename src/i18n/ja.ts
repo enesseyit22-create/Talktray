@@ -730,5 +730,13 @@ export const ja: Dictionary = {
     itemsHint: 'Counts of tasks, reminders, events, shopping and notes',
     familiesHint: 'Shared lists and member counts',
   },
+  ads: {
+    rewarded: '広告を見て、無料の録音を1件獲得',
+    cap: '1日3件まで。',
+    earned: '無料の録音を1件獲得しました。',
+    dailyCap: '今日の広告ボーナスは3件までです。',
+    unavailable: '広告を最後まで再生できませんでした。しばらくしてからもう一度。',
+    loading: '広告を読み込み中…',
+  },
   boot: '受信箱を開いています',
 };

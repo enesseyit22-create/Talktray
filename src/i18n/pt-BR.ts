@@ -730,5 +730,13 @@ export const ptBR: Dictionary = {
     itemsHint: 'Counts of tasks, reminders, events, shopping and notes',
     familiesHint: 'Shared lists and member counts',
   },
+  ads: {
+    rewarded: 'Assista a um anúncio e ganhe +1 gravação grátis',
+    cap: 'Até 3 por dia.',
+    earned: 'Você ganhou +1 gravação grátis.',
+    dailyCap: 'Essas são as 3 gravações extras de anúncios de hoje.',
+    unavailable: 'O anúncio não terminou. Tente de novo daqui a pouco.',
+    loading: 'Carregando o anúncio…',
+  },
   boot: 'Abrindo sua caixa',
 };

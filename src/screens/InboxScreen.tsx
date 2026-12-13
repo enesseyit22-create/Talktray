@@ -5,6 +5,7 @@ import { Pressable, ScrollView, Share, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { HomeBanner, RewardedRecordingOffer } from '@/components/Ads';
 import { Aurora } from '@/components/Aurora';
 import { CaptureTools, ExampleLinks } from '@/components/CaptureTools';
 import { tabBarClearance } from '@/components/GlassTabBar';
@@ -181,6 +182,8 @@ export function InboxScreen() {
             ) : null}
           </Pressable>
         </View>
+        <HomeBanner />
+        <RewardedRecordingOffer />
         <View style={{ alignItems: 'center', gap: 4 }}>
           <Pressable onPress={() => setFilter('today')} accessibilityRole="button" style={{ minHeight: 36, justifyContent: 'center' }}>
             <AppText size={14} weight="semibold" color={colors.muted}>

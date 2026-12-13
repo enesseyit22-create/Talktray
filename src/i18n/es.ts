@@ -730,5 +730,13 @@ export const es: Dictionary = {
     itemsHint: 'Counts of tasks, reminders, events, shopping and notes',
     familiesHint: 'Shared lists and member counts',
   },
+  ads: {
+    rewarded: 'Mira un anuncio y gana +1 grabación gratis',
+    cap: 'Hasta 3 al día.',
+    earned: 'Ganaste +1 grabación gratis.',
+    dailyCap: 'Esas son las 3 grabaciones extra de hoy.',
+    unavailable: 'El anuncio no terminó. Inténtalo de nuevo en un momento.',
+    loading: 'Cargando el anuncio…',
+  },
   boot: 'Abriendo tu bandeja',
 };

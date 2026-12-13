@@ -730,5 +730,13 @@ export const tr: Dictionary = {
     itemsHint: 'Görev, hatırlatıcı, etkinlik, alışveriş ve not sayıları',
     familiesHint: 'Ortak listeler ve üye sayıları',
   },
+  ads: {
+    rewarded: 'Reklam izle, +1 ücretsiz kayıt kazan',
+    cap: 'Günde en fazla 3.',
+    earned: '+1 ücretsiz kayıt kazandın.',
+    dailyCap: 'Bugünkü 3 reklam kaydını kullandın.',
+    unavailable: 'Reklam tamamlanmadı. Biraz sonra yeniden dene.',
+    loading: 'Reklam yükleniyor…',
+  },
   boot: 'Gelen kutun açılıyor',
 };

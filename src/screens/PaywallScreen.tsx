@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Aurora } from '@/components/Aurora';
+import { RewardedRecordingOffer } from '@/components/Ads';
 import { AppText, GlassCard, PrimaryButton } from '@/components/ui/primitives';
 import { useApp } from '@/data/AppProvider';
 import { useI18n } from '@/i18n';
@@ -192,6 +193,7 @@ export function PaywallScreen() {
             </View>
           ))}
         </GlassCard>
+        <RewardedRecordingOffer />
         {message ? <AppText color={colors.primary}>{message}</AppText> : null}
         {!app.usage.isPro && selected?.price ? (
           <View style={{ gap: 8 }}>
