@@ -94,6 +94,27 @@ npx eas-cli update --channel development --message "Dev client"
 
 **OTA is enough:** screens, copy, styles, the parser in `shared/parse`, and images imported from JavaScript.
 
+### Production OTAs and the live store runtimes
+
+`expo.version` is part of the fingerprint. The version committed on `main` is often newer than the binaries in the stores, so an update published from that file targets a runtime nobody has installed.
+
+`.github/ota-targets/ios.json` and `.github/ota-targets/android.json` record the live store build as `{ "appVersion", "runtimeVersion" }`. `runtimeVersion` is the fingerprint of this repo with `expo.version` set to that `appVersion`.
+
+On every push to `main`, `.github/workflows/eas-update.yml` does the following for each platform, only in the CI workspace:
+
+1. Set `expo.version` to the target `appVersion`.
+2. Require a real `npm ci` install (`node_modules` must be a directory, not a symlink).
+3. Run `npx expo-updates fingerprint:generate --platform ios` (or `android`).
+4. When the hash equals `runtimeVersion`, publish with `eas update --channel production --platform <platform> --environment production`. The message is the commit subject and sha.
+5. When the hash differs, skip that platform and warn that a new store build is needed. The other platform still publishes.
+6. Restore `app.json` before the next platform. The version edit is never committed.
+
+After a new store build ships, update that platform's target file. Later pushes keep publishing to the previous runtime until you do:
+
+1. Check out the commit that was built. `expo.version` in `app.json` must be the version that shipped.
+2. Run `npm ci`, then `npx expo-updates fingerprint:generate --platform ios` (or `android`). Use `npm ci` so `node_modules` is a real directory. A symlinked install produces a different hash than the store build.
+3. Write that `appVersion` and the printed `hash` into `.github/ota-targets/<platform>.json` and commit the file to `main`.
+
 Expo Go and `npm run web` do not apply these updates. The Profile row says so.
 
 ## Setup the owner still has to do
@@ -149,7 +170,7 @@ Expo Go and `npm run web` do not apply these updates. The Profile row says so.
    npx eas-cli build --profile development --platform all
    ```
 
-8. **EAS Update.** `app.json` already has the `fishmaps` owner and project id `02e5d8f6-f11d-421c-92c9-2d4f699eed65`. Publish JS changes with `npx eas-cli update --channel production`. See “Over-the-air updates” above for what still needs a store build.
+8. **EAS Update.** `app.json` already has the `fishmaps` owner and project id `02e5d8f6-f11d-421c-92c9-2d4f699eed65`. Publish JS changes with `npx eas-cli update --channel production`. GitHub does that on `main` only when the fingerprint matches `.github/ota-targets/` (see “Production OTAs and the live store runtimes” above).
 
 ## Project map
 
@@ -189,7 +210,7 @@ Aynı işi GitHub’dan yapmak için depo sırlarına şunları ekle (Settings �
 - `EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY`
 - `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` ve `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` isteğe bağlıdır. Sırlar boşsa `.env.example` içindeki genel istemci kimlikleri kullanılır.
 
-`main` dalına her push, production kanalına bir OTA güncellemesi gönderir. El ile çalıştırmak için Actions → EAS Update → Run workflow (kanal: production veya preview). Mağaza derlemesi için Actions → EAS Build.
+`main` dalına her push, `.github/ota-targets/` içindeki mağaza parmak iziyle eşleşen platformlara production OTA gönderir. Eşleşmezse o platform atlanır; yeni mağaza derlemesi gerekir. El ile çalıştırmak için Actions → EAS Update → Run workflow (kanal: production veya preview). Mağaza derlemesi için Actions → EAS Build.
 
 ## Languages
 
