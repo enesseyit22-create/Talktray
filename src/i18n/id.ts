@@ -730,5 +730,13 @@ export const id: Dictionary = {
     itemsHint: 'Counts of tasks, reminders, events, shopping and notes',
     familiesHint: 'Shared lists and member counts',
   },
+  ads: {
+    rewarded: 'Tonton iklan, dapat +1 rekaman gratis',
+    cap: 'Maksimal 3 sehari.',
+    earned: 'Kamu mendapat +1 rekaman gratis.',
+    dailyCap: 'Itu 3 rekaman ekstra dari iklan untuk hari ini.',
+    unavailable: 'Iklan tidak selesai. Coba lagi sebentar lagi.',
+    loading: 'Memuat iklan…',
+  },
   boot: 'Membuka kotak masukmu',
 };

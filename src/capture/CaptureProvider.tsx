@@ -11,7 +11,7 @@ import {
 import { router } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { speechRecordingCore } from '@/capture/speech-recording';
+import { IOS_SPEECH_BIT_RATE, IOS_SPEECH_SAMPLE_RATE, speechRecordingCore } from '@/capture/speech-recording';
 import { setCaptureBusy } from '@/capture/activity';
 import { useApp } from '@/data/AppProvider';
 import { useI18n } from '@/i18n';
@@ -57,10 +57,9 @@ type CaptureValue = {
 };
 
 /**
- * iOS records at 44.1 kHz mono AAC. AVAudioRecorder can accept a 16 kHz + 64 kbps AAC
- * request and still write near-silent audio on some iPhones, which Whisper then turns
- * into one-word hallucinations ("Grazie."). 44.1 kHz mono at 64 kbps is the standard
- * voice-memo shape and is about 480 KB per minute, same as Android.
+ * iOS records at 44.1 kHz mono AAC, 96 kbps. AVAudioRecorder can accept a 16 kHz
+ * AAC request and still write near-silent audio on some iPhones. Android stays
+ * at 16 kHz / 64 kbps from speechRecordingCore.
  */
 const SPEECH_OPTIONS = {
   ...speechRecordingCore(),
@@ -68,7 +67,8 @@ const SPEECH_OPTIONS = {
   ios: {
     outputFormat: IOSOutputFormat.MPEG4AAC,
     audioQuality: AudioQuality.HIGH,
-    sampleRate: 44100,
+    sampleRate: IOS_SPEECH_SAMPLE_RATE,
+    bitRate: IOS_SPEECH_BIT_RATE,
     linearPCMBitDepth: 16,
     linearPCMIsBigEndian: false,
     linearPCMIsFloat: false,

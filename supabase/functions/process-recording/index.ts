@@ -451,9 +451,35 @@ async function reserveCredit(
     p_time_zone: timeZone,
   });
   if (error) return { state: 'unavailable' };
-  const row = (data ?? {}) as { allowed?: boolean; reason?: string | null; limit?: number | null };
+  const row = (data ?? {}) as { allowed?: boolean; reason?: string | null; limit?: number | null; bonus?: number | null };
   if (row.allowed === false) return { state: 'blocked', reason: row.reason ?? 'month' };
-  return { state: 'ok', limit: typeof row.limit === 'number' ? row.limit : null };
+  let limit = typeof row.limit === 'number' ? row.limit : null;
+  // A database that knows about rewarded credits returns `bonus` and has already
+  // added those credits to `limit`. An older function has no `bonus` field.
+  if (!isPro && limit != null && typeof row.bonus !== 'number') {
+    limit += await countAdBonuses(admin, userId, timeZone);
+  }
+  return { state: 'ok', limit };
+}
+
+/** Period credits from rewarded ads. Zero when the table is not deployed yet. */
+async function countAdBonuses(
+  admin: ReturnType<typeof createClient>,
+  userId: string,
+  timeZone: string,
+): Promise<number> {
+  try {
+    const start = await creditPeriodStart(admin, userId, timeZone, false);
+    const { count, error } = await admin
+      .from('ad_recording_bonuses')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', userId)
+      .gte('granted_at', start);
+    if (error) return 0;
+    return count ?? 0;
+  } catch {
+    return 0;
+  }
 }
 
 function publishableKey() {

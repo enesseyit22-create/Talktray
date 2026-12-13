@@ -3,7 +3,8 @@
     "CFBundleDisplayName": "Talktray",
     "NSMicrophoneUsageDescription": "Talktray merekam suaramu untuk mengubah sebuah pikiran menjadi tugas, pengingat, dan catatan.",
     "NSCalendarsUsageDescription": "Talktray dapat menambahkan acara yang kamu konfirmasi ke kalender.",
-    "NSRemindersUsageDescription": "Talktray dapat menyimpan pengingat yang kamu konfirmasi ke aplikasi Pengingat."
+    "NSRemindersUsageDescription": "Talktray dapat menyimpan pengingat yang kamu konfirmasi ke aplikasi Pengingat.",
+    "NSUserTrackingUsageDescription": "Pengenal ini dipakai untuk menampilkan iklan yang lebih relevan. Kamu bisa menolak dan tetap memakai aplikasi."
   },
   "android": {
     "app_name": "Talktray"

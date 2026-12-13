@@ -1,6 +1,6 @@
 # Talktray Privacy Policy
 
-Last updated: 10 November 2026
+Last updated: 13 December 2026
 
 Talktray is a voice inbox. This policy explains what the app handles and why. It applies to the Talktray mobile apps and the pages on this site.
 
@@ -11,6 +11,7 @@ Talktray is a voice inbox. This policy explains what the app handles and why. It
 - **Usage.** We store a monthly recording count so the free plan and Talktray Pro fair-use cap can be applied.
 - **Purchases.** Subscription status is handled by Apple, Google, and RevenueCat. Talktray does not receive your full payment card number.
 - **Device permissions.** The microphone is used only while you are recording. Calendar and reminders access is used only after you confirm an item should be saved there. The app does not record in the background.
+- **Ads.** Free accounts may see a banner and can choose to watch a rewarded ad for one extra recording. Talktray Pro, including a gift, does not see ads. On iPhone, the app asks before using the advertising identifier. If you decline, ads are not personalized. We store how many rewarded credits you have used so the daily limit can be applied.
 
 If you stay in demo mode, recordings and inbox items stay on that device and are not uploaded.
 
@@ -20,7 +21,7 @@ We use this information to sign you in, transcribe what you said, sort it into i
 
 ## Sharing
 
-We do not sell personal information. Processors that help run Talktray include Supabase (account and database), the speech and language provider configured for transcription, RevenueCat, and Apple or Google for payments and sign-in.
+We do not sell personal information. Processors that help run Talktray include Supabase (account and database), the speech and language provider configured for transcription, RevenueCat, Google AdMob for ads shown to free accounts, and Apple or Google for payments and sign-in.
 
 ## How long we keep it
 

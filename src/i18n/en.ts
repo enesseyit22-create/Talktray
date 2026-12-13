@@ -728,6 +728,14 @@ export const en = {
     itemsHint: 'Counts of tasks, reminders, events, shopping and notes',
     familiesHint: 'Shared lists and member counts',
   },
+  ads: {
+    rewarded: 'Watch an ad for +1 free recording',
+    cap: 'Up to 3 a day.',
+    earned: 'You earned +1 free recording.',
+    dailyCap: 'That’s today’s 3 extra recordings from ads.',
+    unavailable: 'The ad didn’t finish. Try again in a moment.',
+    loading: 'The ad is loading…',
+  },
   boot: 'Opening your inbox',
 };
 

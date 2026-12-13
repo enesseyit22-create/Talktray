@@ -12,7 +12,7 @@ import { useState } from 'react';
 import { Platform, Pressable, ScrollView, Share, StatusBar, TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { speechRecordingCore } from '@/capture/speech-recording';
+import { IOS_SPEECH_BIT_RATE, IOS_SPEECH_SAMPLE_RATE, speechRecordingCore } from '@/capture/speech-recording';
 import { Aurora } from '@/components/Aurora';
 import { AppText, PrimaryButton } from '@/components/ui/primitives';
 import { useApp } from '@/data/AppProvider';
@@ -28,8 +28,8 @@ const SPEECH = {
   ios: {
     outputFormat: IOSOutputFormat.MPEG4AAC,
     audioQuality: AudioQuality.HIGH,
-    // 44.1 kHz mono: see CaptureProvider. 16 kHz AAC can record near-silence on iPhone.
-    sampleRate: 44100,
+    sampleRate: IOS_SPEECH_SAMPLE_RATE,
+    bitRate: IOS_SPEECH_BIT_RATE,
     linearPCMBitDepth: 16,
     linearPCMIsBigEndian: false,
     linearPCMIsFloat: false,
