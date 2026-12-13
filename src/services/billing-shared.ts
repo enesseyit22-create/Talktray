@@ -39,6 +39,13 @@ export type StoreOffer = {
   amount?: number | null;
   /** Free trial days, only when the store confirmed this account can still take the trial. */
   trialDays?: number | null;
+  /** First-month "second chance" discount, only when this account and market may take it. */
+  secondChance?: { price: string; renewPrice: string } | null;
+};
+
+export type PurchaseOptions = {
+  /** Buy the monthly plan with the second-chance first-month discount. */
+  secondChance?: boolean;
 };
 
 /** Empty prices. The paywall must not invent a currency while the store is loading or unavailable. */
@@ -68,7 +75,8 @@ export type PurchaseReason =
   | 'already_owned'
   | 'not_allowed'
   | 'store'
-  | 'entitlement_pending';
+  | 'entitlement_pending'
+  | 'offer_unavailable';
 
 export type PurchaseResult = {
   isPro: boolean;
