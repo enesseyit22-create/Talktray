@@ -35,6 +35,7 @@ import { readFirstPaywallSeen } from '@/services/paywall-seen';
 import {
   isSecondChanceCandidate,
   isSecondChanceMarket,
+  pickIosIntroDiscount,
   pickIosSecondChanceDiscount,
   pickPlaySecondChanceOption,
   playOfferPrices,
@@ -69,6 +70,20 @@ async function withTrials(offers: StoreOffer[], packages: PurchasesPackage[]): P
   }
 }
 
+/** True when StoreKit says this Apple account can still take the introductory offer of the product. */
+async function iosIntroEligible(product: PurchasesPackage['product']): Promise<boolean> {
+  const status = await Purchases.checkTrialOrIntroductoryPriceEligibility([product.identifier]);
+  return status[product.identifier]?.status === INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_ELIGIBLE;
+}
+
+/** New App Store users: the paid one-month intro offer, shown as a discounted first month and never as a free trial. */
+async function iosIntroPrices(product: PurchasesPackage['product']): Promise<{ price: string; renewPrice: string } | null> {
+  const intro = pickIosIntroDiscount(product.introPrice);
+  const renewPrice = product.priceString?.trim();
+  if (!intro || !renewPrice || !(await iosIntroEligible(product))) return null;
+  return { price: intro.priceString, renewPrice };
+}
+
 /** Store labels of the second-chance offer on the monthly product, when the store returned it. */
 function secondChancePrices(product: PurchasesPackage['product']): { price: string; renewPrice: string } | null {
   if (Platform.OS === 'ios') {
@@ -89,15 +104,21 @@ async function withSecondChance(offers: StoreOffer[], packages: PurchasesPackage
   const monthly = offers.find((offer) => offer.id === 'monthly');
   const pkg = pickPlanPackage(packages, 'monthly');
   if (!monthly?.price || !pkg) return offers;
+  // A free trial the store still offers always wins over the discount.
+  if (offers.some((offer) => Boolean(offer.trialDays))) return offers;
   try {
-    const prices = secondChancePrices(pkg.product);
-    if (!prices) return offers;
     const [storefront, info, firstPaywallAt] = await Promise.all([
       Purchases.getStorefront().catch(() => null),
       Purchases.getCustomerInfo(),
       readFirstPaywallSeen(),
     ]);
     if (!isSecondChanceMarket(storefront?.countryCode)) return offers;
+    if (Platform.OS === 'ios') {
+      const intro = await iosIntroPrices(pkg.product);
+      if (intro) return offers.map((offer) => (offer.id === 'monthly' ? { ...offer, secondChance: intro } : offer));
+    }
+    const prices = secondChancePrices(pkg.product);
+    if (!prices) return offers;
     const entry = info.entitlements.all[ENTITLEMENT_ID];
     const eligible = isSecondChanceCandidate({
       platform: Platform.OS,
@@ -308,6 +329,16 @@ const PURCHASE_CANCELLED = PURCHASES_ERROR_CODE.PURCHASE_CANCELLED_ERROR;
  */
 async function purchaseSecondChance(selected: PurchasesPackage): Promise<PurchaseResult> {
   if (Platform.OS === 'ios') {
+    try {
+      // New App Store users: RevenueCat applies the intro price on a normal purchase, but only while Apple
+      // still treats the account as intro-eligible. Otherwise the plain purchase would charge the full price.
+      if (pickIosIntroDiscount(selected.product.introPrice) && (await iosIntroEligible(selected.product))) {
+        return finishPurchase(() => Purchases.purchasePackage(selected));
+      }
+    } catch (error) {
+      logProblem('intro-eligibility', error);
+      return { isPro: false, reason: 'offer_unavailable' };
+    }
     const discount = pickIosSecondChanceDiscount(selected.product.discounts);
     if (!discount) return { isPro: false, reason: 'offer_unavailable' };
     let promo: Awaited<ReturnType<typeof Purchases.getPromotionalOffer>>;

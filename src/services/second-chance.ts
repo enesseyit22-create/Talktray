@@ -6,7 +6,9 @@
  * It never replaces the free trial: anyone the store still offers a trial to sees the trial instead.
  *
  * Store setup this code expects:
- * - App Store: promotional offer `first_month_30` on `talktray_pro_monthly` (pay as you go, 1 x 1 month).
+ * - App Store, new users: introductory offer on `talktray_pro_monthly` (pay as you go, 1 x 1 month). It is paid, so it is
+ *   shown as a discounted first month, never as a free trial, and bought with a normal purchase.
+ * - App Store, lapsed subscribers: promotional offer `first_month_30` on `talktray_pro_monthly` (pay as you go, 1 x 1 month).
  *   RevenueCat signs it, so the In-App Purchase key must be uploaded in the RevenueCat app settings.
  * - Google Play: offer `first-month-30` on `talktray_pro` / `monthly`, developer-determined eligibility,
  *   tags `first-month-30` and `rc-ignore-offer` (so RevenueCat never applies it on its own).
@@ -100,6 +102,18 @@ export function playOfferPrices(option: OptionLike): { price: string; renewPrice
   if (!first?.price.formatted || !last?.price.formatted || first === last) return null;
   if (first.price.amountMicros >= last.price.amountMicros) return null;
   return { price: first.price.formatted, renewPrice: last.price.formatted };
+}
+
+export type IntroLike = { price: number; priceString: string; cycles: number; periodUnit: string; periodNumberOfUnits: number };
+
+/**
+ * A paid App Store introductory offer of one month, as StoreKit reports it on the monthly product.
+ * A free intro (price 0) is a trial and never matches, so the trial and this discount stay separate.
+ */
+export function pickIosIntroDiscount<T extends IntroLike>(intro: T | null | undefined): T | null {
+  if (!intro || !(intro.price > 0) || !intro.priceString?.trim()) return null;
+  if (intro.cycles !== 1 || intro.periodUnit?.toUpperCase() !== 'MONTH' || intro.periodNumberOfUnits !== 1) return null;
+  return intro;
 }
 
 export type DiscountLike = { identifier: string; price: number; priceString: string; cycles: number; periodUnit: string; periodNumberOfUnits: number };

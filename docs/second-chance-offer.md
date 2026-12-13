@@ -22,6 +22,10 @@ A discounted first month on the **monthly** plan for people who did not convert.
 
 Buying with the offer never falls back to the full price. If the store refuses the offer, the paywall says so and shows regular prices.
 
+## iOS: new users get an introductory offer
+
+On iOS, accounts that Apple still treats as intro-eligible (new users) get a **paid introductory offer** on `talktray_pro_monthly`: pay as you go, 1 period of 1 month, same prices as above (22 territories). The app shows it as a discounted first month, not a free trial (a free intro is the only thing counted as a trial: `freeTrialDays` ignores non-zero prices), and buys it with the normal `purchasePackage`; RevenueCat/StoreKit applies the intro price. The app re-checks intro eligibility right before buying and refuses rather than charging the full price. Promotional offer `first_month_30` stays for former subscribers.
+
 ## Store setup
 
 **App Store** (`talktray_pro_monthly`): promotional offer, reference name "First month 30% off", offer identifier `first_month_30`, pay as you go, 1 period of 1 month, prices only in the territories above.

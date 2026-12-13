@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
+import { freeTrialDays } from '@/lib/store-price';
 import {
   isSecondChanceCandidate,
   isSecondChanceMarket,
+  pickIosIntroDiscount,
   pickIosSecondChanceDiscount,
   pickPlaySecondChanceOption,
   playOfferPrices,
@@ -69,6 +71,17 @@ describe('store offer picking', () => {
     expect(playOfferPrices(offer)).toEqual({ price: '₺139,99', renewPrice: '₺199,99' });
     expect(pickPlaySecondChanceOption([basePlan, trial])).toBeNull();
     expect(pickPlaySecondChanceOption(null)).toBeNull();
+  });
+
+  it('treats only a paid one-month App Store intro as the discounted first month', () => {
+    const intro = { price: 5.49, priceString: '$5.49', cycles: 1, periodUnit: 'MONTH', periodNumberOfUnits: 1 };
+    expect(pickIosIntroDiscount(intro)).toBe(intro);
+    expect(pickIosIntroDiscount({ ...intro, price: 0, priceString: 'Free' })).toBeNull();
+    expect(freeTrialDays({ ...intro, price: 0 })).toBe(30);
+    expect(freeTrialDays(intro)).toBeNull();
+    expect(pickIosIntroDiscount({ ...intro, cycles: 3 })).toBeNull();
+    expect(pickIosIntroDiscount({ ...intro, periodUnit: 'WEEK' })).toBeNull();
+    expect(pickIosIntroDiscount(null)).toBeNull();
   });
 
   it('finds the App Store promotional offer by id', () => {
