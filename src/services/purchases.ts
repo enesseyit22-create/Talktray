@@ -1,7 +1,14 @@
-import { fallbackOffers, type OfferLoad, type PlanId, type PurchaseResult, type RestoreResult } from '@/services/billing-shared';
+import {
+  fallbackOffers,
+  type OfferLoad,
+  type PlanId,
+  type PurchaseOptions,
+  type PurchaseResult,
+  type RestoreResult,
+} from '@/services/billing-shared';
 
 export type { PlanId, StoreOffer } from '@/services/billing-shared';
-export type { OfferLoad, PurchaseResult, RestoreResult } from '@/services/billing-shared';
+export type { OfferLoad, PurchaseOptions, PurchaseResult, RestoreResult } from '@/services/billing-shared';
 export { fallbackOffers } from '@/services/billing-shared';
 
 export async function configurePurchases(_userId?: string): Promise<boolean> {
@@ -20,7 +27,7 @@ export async function loadStoreOffers(): Promise<OfferLoad> {
   return { available: false, offers: fallbackOffers, isPro: false, reason: 'not_configured' };
 }
 
-export async function purchaseOffer(_plan: PlanId): Promise<PurchaseResult> {
+export async function purchaseOffer(_plan: PlanId, _options?: PurchaseOptions): Promise<PurchaseResult> {
   return { isPro: false, reason: 'not_configured' };
 }
 

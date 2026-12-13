@@ -25,11 +25,20 @@ import {
   fallbackOffers,
   type OfferLoad,
   type PlanId,
+  type PurchaseOptions,
   type PurchaseResult,
   type RestoreResult,
   type StoreOffer,
 } from '@/services/billing-shared';
 import { billingErrorParts, classifyStoreError } from '@/services/purchase-errors';
+import { readFirstPaywallSeen } from '@/services/paywall-seen';
+import {
+  isSecondChanceCandidate,
+  isSecondChanceMarket,
+  pickIosSecondChanceDiscount,
+  pickPlaySecondChanceOption,
+  playOfferPrices,
+} from '@/services/second-chance';
 
 let configured = false;
 
@@ -56,6 +65,52 @@ async function withTrials(offers: StoreOffer[], packages: PurchasesPackage[]): P
     return offers.map((offer, index) => ({ ...offer, trialDays: eligible[index] ? days[index] : null }));
   } catch (error) {
     logProblem('trial', error);
+    return offers;
+  }
+}
+
+/** Store labels of the second-chance offer on the monthly product, when the store returned it. */
+function secondChancePrices(product: PurchasesPackage['product']): { price: string; renewPrice: string } | null {
+  if (Platform.OS === 'ios') {
+    const discount = pickIosSecondChanceDiscount(product.discounts);
+    const renewPrice = product.priceString?.trim();
+    return discount?.priceString && renewPrice ? { price: discount.priceString, renewPrice } : null;
+  }
+  const option = pickPlaySecondChanceOption(product.subscriptionOptions);
+  return option ? playOfferPrices(option) : null;
+}
+
+/**
+ * Adds the second-chance first-month price to the monthly offer for accounts that did not convert,
+ * in the approved markets only. Anyone who can still take a free trial keeps seeing the trial.
+ */
+async function withSecondChance(offers: StoreOffer[], packages: PurchasesPackage[], isPro: boolean): Promise<StoreOffer[]> {
+  if (isPro || (Platform.OS !== 'ios' && Platform.OS !== 'android')) return offers;
+  const monthly = offers.find((offer) => offer.id === 'monthly');
+  const pkg = pickPlanPackage(packages, 'monthly');
+  if (!monthly?.price || !pkg) return offers;
+  try {
+    const prices = secondChancePrices(pkg.product);
+    if (!prices) return offers;
+    const [storefront, info, firstPaywallAt] = await Promise.all([
+      Purchases.getStorefront().catch(() => null),
+      Purchases.getCustomerInfo(),
+      readFirstPaywallSeen(),
+    ]);
+    if (!isSecondChanceMarket(storefront?.countryCode)) return offers;
+    const entry = info.entitlements.all[ENTITLEMENT_ID];
+    const eligible = isSecondChanceCandidate({
+      platform: Platform.OS,
+      isPro,
+      history: entry ? { isActive: entry.isActive, periodType: entry.periodType } : null,
+      trialAvailable: offers.some((offer) => Boolean(offer.trialDays)),
+      firstPaywallAt,
+      now: Date.now(),
+    });
+    if (!eligible) return offers;
+    return offers.map((offer) => (offer.id === 'monthly' ? { ...offer, secondChance: prices } : offer));
+  } catch (error) {
+    logProblem('second-chance', error);
     return offers;
   }
 }
@@ -209,7 +264,11 @@ export async function loadStoreOffers(): Promise<OfferLoad> {
       reason: reason === 'network' ? 'network' : reason === 'not_configured' ? 'not_configured' : 'store',
     };
   }
-  const offers = await withTrials(offersFromPackages(loaded.packages), loaded.packages);
+  const offers = await withSecondChance(
+    await withTrials(offersFromPackages(loaded.packages), loaded.packages),
+    loaded.packages,
+    premium.isPro,
+  );
   if (!loaded.offeringId) return { available: false, offers, isPro: premium.isPro, premium: snapshot, reason: 'no_offering' };
   if (!offersHaveStorePrice(offers)) {
     console.warn('[purchases] no localized price', JSON.stringify(packageSummary(loaded.packages)));
@@ -221,7 +280,53 @@ export async function loadStoreOffers(): Promise<OfferLoad> {
   return { available: true, offers, isPro: premium.isPro, premium: snapshot, reason: 'ok' };
 }
 
-export async function purchaseOffer(plan: PlanId): Promise<PurchaseResult> {
+type StorePurchase = Awaited<ReturnType<typeof Purchases.purchasePackage>>;
+
+async function finishPurchase(run: () => Promise<StorePurchase>): Promise<PurchaseResult> {
+  try {
+    const result = await run();
+    const isPro = Boolean(result.customerInfo.entitlements.active[ENTITLEMENT_ID]);
+    if (!isPro) {
+      console.warn('[purchases] entitlement inactive after purchase', ENTITLEMENT_ID);
+      return { isPro: false, reason: 'entitlement_pending' };
+    }
+    return { isPro: true, reason: 'ok' };
+  } catch (error) {
+    const parts = billingErrorParts(error);
+    const reason = classifyStoreError(parts.code, parts.readable);
+    if (reason !== 'cancelled') logProblem('purchase', error);
+    if (parts.code === PURCHASE_CANCELLED) return { isPro: false, reason: 'cancelled' };
+    return { isPro: false, reason };
+  }
+}
+
+const PURCHASE_CANCELLED = PURCHASES_ERROR_CODE.PURCHASE_CANCELLED_ERROR;
+
+/**
+ * Buys the monthly plan with the second-chance discount. Never falls back to the full price:
+ * the person tapped a discounted price, so a missing or refused offer is reported instead.
+ */
+async function purchaseSecondChance(selected: PurchasesPackage): Promise<PurchaseResult> {
+  if (Platform.OS === 'ios') {
+    const discount = pickIosSecondChanceDiscount(selected.product.discounts);
+    if (!discount) return { isPro: false, reason: 'offer_unavailable' };
+    let promo: Awaited<ReturnType<typeof Purchases.getPromotionalOffer>>;
+    try {
+      // RevenueCat signs the offer with the In-App Purchase key and checks Apple's eligibility rules.
+      promo = await Purchases.getPromotionalOffer(selected.product, discount);
+    } catch (error) {
+      logProblem('promo-offer', error);
+      return { isPro: false, reason: 'offer_unavailable' };
+    }
+    if (!promo) return { isPro: false, reason: 'offer_unavailable' };
+    return finishPurchase(() => Purchases.purchaseDiscountedPackage(selected, promo));
+  }
+  const option = pickPlaySecondChanceOption(selected.product.subscriptionOptions);
+  if (!option) return { isPro: false, reason: 'offer_unavailable' };
+  return finishPurchase(() => Purchases.purchaseSubscriptionOption(option));
+}
+
+export async function purchaseOffer(plan: PlanId, options?: PurchaseOptions): Promise<PurchaseResult> {
   const ready = await configurePurchases();
   if (!ready) return { isPro: false, reason: 'not_configured' };
   const loaded = await currentPackages();
@@ -235,21 +340,8 @@ export async function purchaseOffer(plan: PlanId): Promise<PurchaseResult> {
     console.warn('[purchases] package missing', plan, JSON.stringify(packageSummary(loaded.packages)));
     return { isPro: false, reason: 'plans_missing' };
   }
-  try {
-    const result = await Purchases.purchasePackage(selected);
-    const isPro = Boolean(result.customerInfo.entitlements.active[ENTITLEMENT_ID]);
-    if (!isPro) {
-      console.warn('[purchases] entitlement inactive after purchase', ENTITLEMENT_ID);
-      return { isPro: false, reason: 'entitlement_pending' };
-    }
-    return { isPro: true, reason: 'ok' };
-  } catch (error) {
-    const parts = billingErrorParts(error);
-    const reason = classifyStoreError(parts.code, parts.readable);
-    if (reason !== 'cancelled') logProblem('purchase', error);
-    if (parts.code === PURCHASES_ERROR_CODE.PURCHASE_CANCELLED_ERROR) return { isPro: false, reason: 'cancelled' };
-    return { isPro: false, reason };
-  }
+  if (options?.secondChance && plan === 'monthly') return purchaseSecondChance(selected);
+  return finishPurchase(() => Purchases.purchasePackage(selected));
 }
 
 export async function restorePurchases(): Promise<RestoreResult> {

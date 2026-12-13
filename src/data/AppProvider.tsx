@@ -47,7 +47,7 @@ import {
   readStorePro,
   restorePurchases,
 } from '@/services/purchases';
-import type { PlanId, PurchaseResult, RestoreResult } from '@/services/billing-shared';
+import type { PlanId, PurchaseOptions, PurchaseResult, RestoreResult } from '@/services/billing-shared';
 import { sendStorePremiumReport } from '@/services/store-premium-report';
 import { beginStorePremiumSession, resetStorePremiumReports } from '@/services/store-premium';
 import { syncWidgets } from '@/services/widget-sync';
@@ -123,7 +123,7 @@ type AppValue = {
   deleteItem: (id: string) => Promise<boolean>;
   clearSamples: () => Promise<void>;
   simulatePro: () => Promise<void>;
-  purchase: (plan: 'monthly' | 'yearly') => Promise<PurchaseResult>;
+  purchase: (plan: 'monthly' | 'yearly', options?: PurchaseOptions) => Promise<PurchaseResult>;
   restore: () => Promise<RestoreResult>;
   clearBanner: () => void;
   /** Rewarded-ad credits for this usage period. Null until the server reports them. */
@@ -1740,8 +1740,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           });
         }
       },
-      purchase: async (plan) => {
-        const result = await purchaseOffer(plan);
+      purchase: async (plan, options) => {
+        const result = await purchaseOffer(plan, options);
         if (result.isPro) {
           storePro.current = true;
           setEntitlement((current) => ({ storeRead: 'pro', gift: current?.gift ?? 'inactive' }));

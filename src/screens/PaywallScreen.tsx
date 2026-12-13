@@ -15,6 +15,7 @@ import { sheetTopInset } from '@/lib/layout';
 import { yearlySavingsPercent } from '@/lib/store-price';
 import { formatGrantDate, isLifetimeGrant } from '@/lib/pro-grant';
 import { loadStoreOffers, type StoreOffer } from '@/services/purchases';
+import { notePaywallSeen } from '@/services/paywall-seen';
 import { fallbackOffers } from '@/services/billing-shared';
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -35,6 +36,8 @@ function paywallMessage(reason: string): string {
       return 'paywall.notAllowed';
     case 'entitlement_pending':
       return 'paywall.entitlementPending';
+    case 'offer_unavailable':
+      return 'paywall.offerUnavailable';
     case 'restore_empty':
       return 'paywall.restoreEmpty';
     case 'ok':
@@ -69,6 +72,10 @@ export function PaywallScreen() {
   }, [applyOffers]);
 
   useEffect(() => {
+    void notePaywallSeen();
+  }, []);
+
+  useEffect(() => {
     let active = true;
     void loadStoreOffers().then((result) => {
       if (active) applyOffers(result);
@@ -79,6 +86,7 @@ export function PaywallScreen() {
   }, [applyOffers]);
 
   const selected = offers.find((offer) => offer.id === plan) ?? offers[1] ?? offers[0];
+  const secondChance = app.usage.isPro ? null : offers.find((offer) => offer.id === 'monthly')?.secondChance ?? null;
   const savings = yearlySavingsPercent(
     offers.find((offer) => offer.id === 'monthly')?.amount,
     offers.find((offer) => offer.id === 'yearly')?.amount,
@@ -86,11 +94,15 @@ export function PaywallScreen() {
   const buy = async () => {
     setLoading(true);
     setMessage(null);
-    const result = await app.purchase(plan);
+    const result = await app.purchase(plan, { secondChance: Boolean(plan === 'monthly' && selected?.secondChance) });
     setLoading(false);
     if (result.isPro) {
       router.back();
       return;
+    }
+    if (result.reason === 'offer_unavailable') {
+      // Show the regular prices again instead of a discount the store no longer gives this account.
+      setOffers((current) => current.map((offer) => ({ ...offer, secondChance: null })));
     }
     setMessage(t(paywallMessage(result.reason)));
   };
@@ -142,8 +154,19 @@ export function PaywallScreen() {
                 : t('paywall.subtitle', { limit: app.usage.limit })}
           </AppText>
         </View>
+        {secondChance ? (
+          <Pressable onPress={() => setPlan('monthly')}>
+            <GlassCard style={{ gap: 4, borderColor: colors.success, borderWidth: 1 }}>
+              <AppText size={12} weight="bold" color={colors.success}>
+                {t('paywall.offerBadge')}
+              </AppText>
+              <AppText weight="bold">{t('paywall.offerBanner', { price: secondChance.price })}</AppText>
+            </GlassCard>
+          </Pressable>
+        ) : null}
         <View style={{ flexDirection: 'row', gap: 10 }}>
           {offers.map((offer) => {
+            const discount = app.usage.isPro ? null : offer.secondChance ?? null;
             const active = offer.id === plan;
             return (
               <Pressable key={offer.id} style={{ flex: 1, minWidth: 0 }} onPress={() => setPlan(offer.id)}>
@@ -158,14 +181,22 @@ export function PaywallScreen() {
                     <AppText size={12} weight="bold" color={colors.primary}>
                       {savings ? t('paywall.save', { pct: savings }) : t('paywall.best')}
                     </AppText>
+                  ) : discount ? (
+                    <AppText size={12} weight="bold" color={colors.success}>
+                      {t('paywall.offerBadge')}
+                    </AppText>
                   ) : (
                     <AppText size={12}> </AppText>
                   )}
                   <AppText weight="bold">{t(offer.id === 'yearly' ? 'paywall.yearly' : 'paywall.monthly')}</AppText>
                   <AppText size={26} weight="extrabold">
-                    {offer.price ?? (phase === 'loading' ? '…' : t('paywall.priceMissing'))}
+                    {discount?.price ?? offer.price ?? (phase === 'loading' ? '…' : t('paywall.priceMissing'))}
                   </AppText>
-                  {offer.trialDays ? (
+                  {discount ? (
+                    <AppText size={12} weight="bold" color={colors.success}>
+                      {t('paywall.offerThen', { price: discount.renewPrice })}
+                    </AppText>
+                  ) : offer.trialDays ? (
                     <AppText size={12} weight="bold" color={colors.success}>
                       {t('paywall.trialBadge', { days: offer.trialDays })}
                     </AppText>
@@ -199,14 +230,20 @@ export function PaywallScreen() {
           <View style={{ gap: 8 }}>
             <PrimaryButton
               label={
-                selected.trialDays
-                  ? t('paywall.trialCta', { days: selected.trialDays })
-                  : `${t('paywall.cta')} · ${selected.price}`
+                selected.secondChance
+                  ? t('paywall.offerCta', { price: selected.secondChance.price })
+                  : selected.trialDays
+                    ? t('paywall.trialCta', { days: selected.trialDays })
+                    : `${t('paywall.cta')} · ${selected.price}`
               }
               onPress={() => void buy()}
               loading={loading || phase === 'loading'}
             />
-            {selected.trialDays ? (
+            {selected.secondChance ? (
+              <AppText size={13} color={colors.muted} style={{ textAlign: 'center' }}>
+                {t('paywall.offerTerms', { price: selected.secondChance.price, renewPrice: selected.secondChance.renewPrice })}
+              </AppText>
+            ) : selected.trialDays ? (
               <AppText size={13} color={colors.muted} style={{ textAlign: 'center' }}>
                 {t(selected.id === 'yearly' ? 'paywall.trialTermsYearly' : 'paywall.trialTermsMonthly', {
                   days: selected.trialDays,
