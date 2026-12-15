@@ -36,7 +36,14 @@ export function productionRewardedUnitId(platform: AdPlatform, env: Env = proces
   return platform === 'ios' ? PRODUCTION_ADMOB.iosRewarded : PRODUCTION_ADMOB.androidRewarded;
 }
 
+/**
+ * Gerçek reklam anahtarı. Uygulama mağazada herkese açık yayınlanana kadar false kalır:
+ * kapalı testteki kullanıcılar yalnızca Google'ın test reklamlarını görür, AdMob hesabı
+ * geçersiz trafik riskine girmez. Herkese açık yayında true yapılıp güncelleme gönderilir.
+ */
+export const ADS_LIVE = false;
+
 /** `__DEV__` always wins, so a local bundle cannot request a real ad unit. */
-export function selectAdUnit(dev: boolean, testUnitId: string, productionUnitId: string): string {
-  return dev ? testUnitId : productionUnitId;
+export function selectAdUnit(dev: boolean, testUnitId: string, productionUnitId: string, live: boolean = ADS_LIVE): string {
+  return dev || !live ? testUnitId : productionUnitId;
 }

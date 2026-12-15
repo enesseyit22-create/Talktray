@@ -127,7 +127,10 @@ describe('ad units', () => {
       'ca-app-pub-9/9',
     );
     expect(selectAdUnit(true, 'test-banner', PRODUCTION_ADMOB.androidBanner)).toBe('test-banner');
-    expect(selectAdUnit(false, 'test-banner', PRODUCTION_ADMOB.androidBanner)).toBe(PRODUCTION_ADMOB.androidBanner);
+    expect(selectAdUnit(false, 'test-banner', PRODUCTION_ADMOB.androidBanner, true)).toBe(PRODUCTION_ADMOB.androidBanner);
+    // Herkese açık yayına kadar (ADS_LIVE false) yayın derlemesi de test reklamı ister.
+    expect(selectAdUnit(false, 'test-banner', PRODUCTION_ADMOB.androidBanner, false)).toBe('test-banner');
+    expect(selectAdUnit(false, 'test-banner', PRODUCTION_ADMOB.androidBanner)).toBe('test-banner');
   });
 });
 
