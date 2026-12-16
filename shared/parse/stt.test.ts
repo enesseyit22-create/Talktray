@@ -49,3 +49,14 @@ describe('silent take detection', () => {
     expect(looksSilent('Teşekkür kartı yaz ve Ayşe’ye gönder', [], prompt)).toBe(false);
   });
 });
+
+describe('more stock phrases seen in production', () => {
+  it('flags them', () => {
+    expect(looksSilent('İzlediğiniz için teşekkür ederim.', [], null)).toBe(true);
+    expect(looksSilent('Legenda por Sônia Ruberti', [], null)).toBe(true);
+    expect(looksSilent('Thank you. Thank you. Thank you.', [], null)).toBe(true);
+  });
+  it('keeps a real request that ends with thanks', () => {
+    expect(looksSilent('Yarın saat 9 gibi başlayacak, akşam 8 gibi bitecek. Teşekkürler.', [], null)).toBe(false);
+  });
+});
