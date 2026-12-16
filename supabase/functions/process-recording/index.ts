@@ -342,7 +342,9 @@ async function markFailed(
   reason: string,
 ) {
   console.warn('[process-recording] failed', recordingId, reason.slice(0, 120));
-  await admin.from('recordings').update({ status: 'failed' }).eq('id', recordingId);
+  // Keep the reason on the row. Function logs only last a day, so without this a failure
+  // seen in the admin screen a week later has no explanation.
+  await admin.from('recordings').update({ status: 'failed', error: reason.slice(0, 200) }).eq('id', recordingId);
 }
 
 async function discardRecording(
