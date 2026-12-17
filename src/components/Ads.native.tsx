@@ -22,8 +22,8 @@ function adPlatform(): AdPlatform {
 }
 
 /**
- * Anchored adaptive banner for free accounts. It sits at the top of Home, a
- * full screen away from the record button. A failed load removes it.
+ * Anchored adaptive banner for free accounts, at the very top of Home with no extra
+ * space around it, away from the record button. A failed load removes it.
  */
 export function HomeBanner() {
   const { ready, mode, plan } = useApp();
@@ -52,7 +52,7 @@ export function HomeBanner() {
     <View
       style={
         loaded
-          ? { alignSelf: 'stretch', height, marginTop: 20, marginBottom: 40, overflow: 'hidden' }
+          ? { alignSelf: 'stretch', height, borderRadius: 12, overflow: 'hidden' }
           : { height: 0, overflow: 'hidden' }
       }
     >

@@ -2,6 +2,7 @@ import { AudioModule } from 'expo-audio';
 import * as Notifications from 'expo-notifications';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Linking, Platform, Pressable, ScrollView, Share, Switch, View } from 'react-native';
+import { ChevronDown } from 'lucide-react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -237,7 +238,7 @@ export function SettingsScreen() {
           </Section>
         ) : null}
 
-        <Section title={t('settings.account')}>
+        <GlassCard style={{ gap: 12 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }}>
             <View
               style={{
@@ -260,37 +261,9 @@ export function SettingsScreen() {
               </AppText>
             </View>
           </View>
-          <Field label={t('settings.displayName')} value={name} onChangeText={setName} autoCapitalize="words" />
-          <Field
-            label={t('settings.username')}
-            value={username}
-            onChangeText={(value) => {
-              setAccountError(null);
-              setUsername(value.toLowerCase());
-            }}
-            autoCapitalize="none"
-            placeholder={t('settings.usernamePlaceholder')}
-          />
-          <AppText size={13} color={usernameState === 'taken' || usernameState === 'invalid' ? colors.danger : colors.muted}>
-            {usernameState === 'checking'
-              ? t('settings.usernameChecking')
-              : usernameState === 'available'
-                ? t('settings.usernameAvailable')
-                : usernameState === 'taken'
-                  ? t('settings.usernameTaken')
-                  : usernameState === 'invalid'
-                    ? t('settings.usernameInvalid')
-                    : t('settings.usernameHint')}
-          </AppText>
-          {remoteMessage || accountError ? <AppText color={colors.danger}>{remoteMessage || accountError}</AppText> : null}
-          <PrimaryButton label={t('settings.save')} loading={savingAccount} onPress={() => void saveAccount()} />
-          <Info label={t('settings.email')} value={app.mode === 'demo' ? t('profile.demoBanner') : app.user?.email || '—'} />
-          <Info label={t('settings.provider')} value={t(providerKey)} />
-          <PrimaryButton tone="glass" label={t('signOut')} onPress={() => void app.signOut().then(() => router.replace('/sign-in'))} />
-          <Row label={t('account.delete')} danger onPress={() => setConfirmDelete(true)} />
-        </Section>
+        </GlassCard>
 
-        <Section title={t('settings.subscription')}>
+        <Section title={t('settings.subscription')} fixed>
           <AppText weight="bold">
             {app.giftUntil
               ? isLifetimeGrant(app.giftUntil)
@@ -304,62 +277,9 @@ export function SettingsScreen() {
           </AppText>
           <UsageCard />
           {!app.usage.isPro ? <PrimaryButton label={t('upgrade')} onPress={() => router.push('/paywall')} /> : null}
-          <PrimaryButton
-            tone="glass"
-            label={t('restore')}
-            onPress={() =>
-              void app.restore().then((result) =>
-                setPlanNote(
-                  result.isPro
-                    ? t('paywall.restored')
-                    : t(result.reason === 'restore_empty' ? 'paywall.restoreEmpty' : result.reason === 'network' ? 'paywall.network' : 'paywall.storeError'),
-                ),
-              )
-            }
-          />
-          {planNote ? <AppText color={colors.muted}>{planNote}</AppText> : null}
-          <Row label={t('settings.manage')} onPress={() => void Linking.openURL(subscriptionUrl())} />
-          <AppText size={13} color={colors.muted}>
-            {t('settings.billingNote')}
-          </AppText>
         </Section>
 
-        <Section title={t('settings.preferences')}>
-          <AppText weight="bold">{t('profile.language')}</AppText>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            <PrimaryButton
-              tone={app.profile.localePreference === 'system' ? 'solid' : 'glass'}
-              label={t('profile.languageSystem')}
-              onPress={() => persist({ localePreference: 'system', locale: deviceLocale() })}
-            />
-            {LOCALES.map((code) => (
-              <PrimaryButton
-                key={code}
-                tone={app.profile.localePreference === code ? 'solid' : 'glass'}
-                label={LOCALE_LABELS[code]}
-                onPress={() => persist({ localePreference: code, locale: code })}
-              />
-            ))}
-          </View>
-          <AppText weight="bold">{t('profile.theme')}</AppText>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {(['system', 'light', 'dark'] as ThemeMode[]).map((mode) => (
-              <PrimaryButton
-                key={mode}
-                tone={app.profile.theme === mode ? 'solid' : 'glass'}
-                label={t(`profile.${mode}`)}
-                onPress={() => persist({ theme: mode })}
-              />
-            ))}
-          </View>
-          <Field label={t('profile.timezone')} value={zone} onChangeText={setZone} autoCapitalize="none" placeholder="Europe/Istanbul" />
-          {zoneError ? <AppText color={colors.danger}>{zoneError}</AppText> : null}
-          <PrimaryButton label={t('settings.save')} onPress={() => void saveZone(zone.trim())} />
-          <PrimaryButton
-            tone="glass"
-            label={t('settings.timezoneDevice')}
-            onPress={() => void saveZone(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')}
-          />
+        <Section title={t('settings.notificationsTitle')} hint={t('settings.notificationsHint')}>
           <AppText weight="bold">{t('remind.title')}</AppText>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {[0, 5, 10, 15, 30, 60, 1440].map((offset) => {
@@ -407,6 +327,92 @@ export function SettingsScreen() {
             label={t('profile.calendar')}
             value={app.profile.exportToCalendar}
             onChange={(exportToCalendar) => persist({ exportToCalendar })}
+          />
+        </Section>
+
+        <Section title={t('settings.editProfile')} hint={t('settings.editProfileHint')}>
+          <Field label={t('settings.displayName')} value={name} onChangeText={setName} autoCapitalize="words" />
+          <Field
+            label={t('settings.username')}
+            value={username}
+            onChangeText={(value) => {
+              setAccountError(null);
+              setUsername(value.toLowerCase());
+            }}
+            autoCapitalize="none"
+            placeholder={t('settings.usernamePlaceholder')}
+          />
+          <AppText size={13} color={usernameState === 'taken' || usernameState === 'invalid' ? colors.danger : colors.muted}>
+            {usernameState === 'checking'
+              ? t('settings.usernameChecking')
+              : usernameState === 'available'
+                ? t('settings.usernameAvailable')
+                : usernameState === 'taken'
+                  ? t('settings.usernameTaken')
+                  : usernameState === 'invalid'
+                    ? t('settings.usernameInvalid')
+                    : t('settings.usernameHint')}
+          </AppText>
+          {remoteMessage || accountError ? <AppText color={colors.danger}>{remoteMessage || accountError}</AppText> : null}
+          <PrimaryButton label={t('settings.save')} loading={savingAccount} onPress={() => void saveAccount()} />
+        </Section>
+
+        <Section title={t('settings.purchases')} hint={t('settings.purchasesHint')}>
+          <PrimaryButton
+            tone="glass"
+            label={t('restore')}
+            onPress={() =>
+              void app.restore().then((result) =>
+                setPlanNote(
+                  result.isPro
+                    ? t('paywall.restored')
+                    : t(result.reason === 'restore_empty' ? 'paywall.restoreEmpty' : result.reason === 'network' ? 'paywall.network' : 'paywall.storeError'),
+                ),
+              )
+            }
+          />
+          {planNote ? <AppText color={colors.muted}>{planNote}</AppText> : null}
+          <Row label={t('settings.manage')} onPress={() => void Linking.openURL(subscriptionUrl())} />
+          <AppText size={13} color={colors.muted}>
+            {t('settings.billingNote')}
+          </AppText>
+        </Section>
+
+        <Section title={t('settings.appearance')} hint={t('settings.appearanceHint')}>
+          <AppText weight="bold">{t('profile.language')}</AppText>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <PrimaryButton
+              tone={app.profile.localePreference === 'system' ? 'solid' : 'glass'}
+              label={t('profile.languageSystem')}
+              onPress={() => persist({ localePreference: 'system', locale: deviceLocale() })}
+            />
+            {LOCALES.map((code) => (
+              <PrimaryButton
+                key={code}
+                tone={app.profile.localePreference === code ? 'solid' : 'glass'}
+                label={LOCALE_LABELS[code]}
+                onPress={() => persist({ localePreference: code, locale: code })}
+              />
+            ))}
+          </View>
+          <AppText weight="bold">{t('profile.theme')}</AppText>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {(['system', 'light', 'dark'] as ThemeMode[]).map((mode) => (
+              <PrimaryButton
+                key={mode}
+                tone={app.profile.theme === mode ? 'solid' : 'glass'}
+                label={t(`profile.${mode}`)}
+                onPress={() => persist({ theme: mode })}
+              />
+            ))}
+          </View>
+          <Field label={t('profile.timezone')} value={zone} onChangeText={setZone} autoCapitalize="none" placeholder="Europe/Istanbul" />
+          {zoneError ? <AppText color={colors.danger}>{zoneError}</AppText> : null}
+          <PrimaryButton label={t('settings.save')} onPress={() => void saveZone(zone.trim())} />
+          <PrimaryButton
+            tone="glass"
+            label={t('settings.timezoneDevice')}
+            onPress={() => void saveZone(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')}
           />
           <Info label={t('settings.microphone')} value={t(mic === 'granted' ? 'settings.microphoneGranted' : mic === 'denied' ? 'settings.microphoneDenied' : 'settings.microphoneUndetermined')} />
           <Row label={t('settings.openSettings')} onPress={() => void Linking.openSettings()} />
@@ -463,9 +469,7 @@ export function SettingsScreen() {
           />
         </Section>
 
-        <AppText size={20} weight="extrabold">
-          {t('profile.captureTitle')}
-        </AppText>
+        <Section title={t('profile.captureTitle')} hint={t('settings.captureHint')}>
         <AppText size={13} weight="semibold" color={colors.muted}>
           {t('profile.widgetPreview')}
         </AppText>
@@ -479,6 +483,14 @@ export function SettingsScreen() {
             {t('profile.captureBody')}
           </AppText>
         </GlassCard>
+        </Section>
+
+        <Section title={t('settings.account')} hint={app.user?.email || undefined}>
+          <Info label={t('settings.email')} value={app.mode === 'demo' ? t('profile.demoBanner') : app.user?.email || '—'} />
+          <Info label={t('settings.provider')} value={t(providerKey)} />
+          <PrimaryButton tone="glass" label={t('signOut')} onPress={() => void app.signOut().then(() => router.replace('/sign-in'))} />
+          <Row label={t('account.delete')} danger onPress={() => setConfirmDelete(true)} />
+        </Section>
       </ScrollView>
 
       <Sheet visible={confirmDelete} onClose={() => setConfirmDelete(false)}>
@@ -561,14 +573,43 @@ function isTimeZone(value: string) {
   }
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+/**
+ * A settings group. Folded by default so the whole screen fits about one scroll;
+ * the title row opens it. `fixed` groups are always open.
+ */
+function Section({ title, hint, fixed, children }: { title: string; hint?: string; fixed?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const { colors } = useTheme();
+  if (fixed) {
+    return (
+      <View style={{ gap: 10 }}>
+        <AppText size={13} weight="bold" style={{ letterSpacing: 0.4 }}>
+          {title}
+        </AppText>
+        <GlassCard style={{ gap: 12 }}>{children}</GlassCard>
+      </View>
+    );
+  }
   return (
-    <View style={{ gap: 10 }}>
-      <AppText size={13} weight="bold" style={{ letterSpacing: 0.4 }}>
-        {title}
-      </AppText>
-      <GlassCard style={{ gap: 12 }}>{children}</GlassCard>
-    </View>
+    <GlassCard style={{ gap: 12, paddingVertical: 6 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((value) => !value)}
+        style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10 }}
+      >
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <AppText weight="bold">{title}</AppText>
+          {hint && !open ? (
+            <AppText size={12} color={colors.muted} numberOfLines={1}>
+              {hint}
+            </AppText>
+          ) : null}
+        </View>
+        <ChevronDown color={colors.muted} size={20} style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }} />
+      </Pressable>
+      {open ? <View style={{ gap: 12, paddingBottom: 10 }}>{children}</View> : null}
+    </GlassCard>
   );
 }
 

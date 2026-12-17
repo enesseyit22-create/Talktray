@@ -5,7 +5,9 @@ import { Pressable, ScrollView, Share, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { warmInterstitial } from '@/ads/interstitial';
 import { HomeBanner, RewardedRecordingOffer } from '@/components/Ads';
+import { CategoryTiles, type TileKey } from '@/components/CategoryTiles';
 import { Aurora } from '@/components/Aurora';
 import { CaptureTools, ExampleLinks } from '@/components/CaptureTools';
 import { tabBarClearance } from '@/components/GlassTabBar';
@@ -50,7 +52,13 @@ export function InboxScreen() {
   const autostart = Array.isArray(params.autostart) ? params.autostart[0] : params.autostart;
   const linkedId = Array.isArray(params.item) ? params.item[0] : params.item;
   const [filter, setFilter] = useState<Filter>('today');
-  const [category, setCategory] = useState<Category | 'all'>('all');
+  const [category] = useState<Category | 'all'>('all');
+  // A kind opened from the colored buttons, shown in a sheet over Home.
+  const [panel, setPanel] = useState<TileKey | null>(null);
+  const [panelCategory, setPanelCategory] = useState<Category | 'all'>('all');
+  useEffect(() => {
+    void warmInterstitial(plan);
+  }, [plan]);
   const [weekOpen, setWeekOpen] = useState(false);
   const [tip, setTip] = useState(false);
   const [query, setQuery] = useState('');
@@ -98,6 +106,14 @@ export function InboxScreen() {
   ).length;
   const greeting = t(`greet.${greetingKey(now, deviceTimeZone())}`);
   const todayCount = todayTasks(shownItems, now, profile.timezone).length;
+  const tileCounts: Record<TileKey, number> = {
+    reminders: filterItems(shownItems, 'reminders', now, profile.timezone, 'all').length,
+    calendar: filterItems(shownItems, 'calendar', now, profile.timezone, 'all').length,
+    shopping: filterItems(shownItems, 'shopping', now, profile.timezone, 'all').length,
+    overdue: overdue.length,
+    all: filterItems(shownItems, 'all', now, profile.timezone, 'all').length,
+  };
+  const panelItems = panel ? filterItems(shownItems, panel, now, profile.timezone, panelCategory) : [];
   const usageLine = usageHeadline({ plan, count: usage.count, limit: usage.limit });
   const listEmpty = shown.length === 0 && !showOverdueSection && (filter === 'today' || filter === 'all');
   const showExamples = recordings.every((recording) => recording.status === 'failed') || listEmpty;
@@ -154,6 +170,8 @@ export function InboxScreen() {
   return (
     <Aurora>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: Math.max(insets.top, 16) + 4, paddingBottom: tabBarClearance(insets.bottom) + 120, gap: 18 }}>
+        {/* The banner sits at the very top, out of the way of the record button and the list. */}
+        <HomeBanner />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <AppText size={28} weight="extrabold" numberOfLines={2}>
@@ -182,7 +200,6 @@ export function InboxScreen() {
             ) : null}
           </Pressable>
         </View>
-        <HomeBanner />
         <RewardedRecordingOffer />
         <View style={{ alignItems: 'center', gap: 4 }}>
           <Pressable onPress={() => setFilter('today')} accessibilityRole="button" style={{ minHeight: 36, justifyContent: 'center' }}>
@@ -233,22 +250,10 @@ export function InboxScreen() {
           </View>
         ) : (
           <>
-          <View style={{ marginHorizontal: -20, overflow: 'hidden' }}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: 6, paddingHorizontal: 20, alignItems: 'center' }}
-          >
-            {(['today', 'overdue', 'reminders', 'calendar', 'shopping', 'all'] as Filter[]).map((key) => (
-              <Chip key={key} compact label={t(`filters.${key}`)} active={filter === key} onPress={() => setFilter(key)} />
-            ))}
-            <View style={{ width: 1, height: 16, backgroundColor: colors.glassBorder, marginHorizontal: 4 }} />
-            <Chip compact label={t('categories.all')} active={category === 'all'} onPress={() => setCategory('all')} />
-            {CATEGORIES.map((key) => (
-              <Chip key={key} compact label={t(`categories.${key}`)} active={category === key} onPress={() => setCategory(key)} />
-            ))}
-          </ScrollView>
-          </View>
+          <CategoryTiles counts={tileCounts} onOpen={(key) => { setPanelCategory('all'); setPanel(key); }} />
+          <AppText weight="bold" size={18}>
+            {t('today')}
+          </AppText>
           {showOverdueSection ? (
             <View style={{ gap: 10 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -273,11 +278,6 @@ export function InboxScreen() {
                 />
               ))}
             </View>
-          ) : null}
-          {filter === 'today' && shown.length > 0 && showOverdueSection ? (
-            <AppText weight="bold" size={18}>
-              {t('today')}
-            </AppText>
           ) : null}
           {shown.length === 0 && !showOverdueSection ? (
             <View style={{ gap: 8 }}>
@@ -524,6 +524,41 @@ export function InboxScreen() {
             setConfirmError(null);
           }}
         />
+      </Sheet>
+      <Sheet visible={panel !== null} onClose={() => setPanel(null)}>
+        {panel ? (
+          <View style={{ gap: 12 }}>
+            <AppText size={22} weight="extrabold">
+              {t(`filters.${panel}`)}
+            </AppText>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              <Chip compact label={t('categories.all')} active={panelCategory === 'all'} onPress={() => setPanelCategory('all')} />
+              {CATEGORIES.map((key) => (
+                <Chip key={key} compact label={t(`categories.${key}`)} active={panelCategory === key} onPress={() => setPanelCategory(key)} />
+              ))}
+            </View>
+            {panelItems.length === 0 ? (
+              <EmptyState
+                title={t(panel === 'overdue' ? 'overdue.emptyTitle' : 'home.emptyTitle')}
+                body={t(panel === 'overdue' ? 'overdue.emptyBody' : 'home.emptyBody')}
+              />
+            ) : (
+              panelItems.map((item) => (
+                <ItemCard
+                  key={item.id}
+                  item={item}
+                  timeZone={profile.timezone}
+                  onPress={() => {
+                    setPanel(null);
+                    setPicked(item);
+                  }}
+                  onToggle={() => void toggleComplete(item.id)}
+                  onDelete={() => undo.removeItem(item.id)}
+                />
+              ))
+            )}
+          </View>
+        ) : null}
       </Sheet>
       <Sheet visible={bell} onClose={() => setBell(false)}>
         <AppText size={20} weight="extrabold">

@@ -77,11 +77,8 @@ export function CaptureTools() {
       {capture.pending ? (
         <PrimaryButton label={t('record.retryKept')} onPress={() => void capture.retryPending()} loading={capture.busy} />
       ) : null}
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
-        <QuietLink label={t('record.typeInstead')} onPress={() => setShowType((value) => !value)} />
-        <AppText color={colors.soft}>·</AppText>
-        <QuietLink label={t('record.longText')} onPress={() => router.push('/write')} />
-      </View>
+      <QuietLink label={t('record.typeInstead')} onPress={() => setShowType((value) => !value)} />
+      <LongTextCard />
       {showType ? (
         <View style={{ gap: 10, alignSelf: 'stretch' }}>
           <Field
@@ -133,6 +130,40 @@ function QuietLink({ label, onPress }: { label: string; onPress: () => void }) {
     <Pressable onPress={onPress} accessibilityRole="button" style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 10 }}>
       <AppText size={14} weight="semibold" color={colors.primary}>
         {label}
+      </AppText>
+    </Pressable>
+  );
+}
+
+/** A friendlier way into long text: write a story, a book chapter, a diary page. */
+function LongTextCard() {
+  const { t } = useI18n();
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => router.push('/write')}
+      style={({ pressed }) => ({
+        alignSelf: 'stretch',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        borderRadius: 22,
+        paddingVertical: 14,
+        paddingHorizontal: 16,
+        backgroundColor: colors.task.tile,
+        transform: [{ scale: pressed ? 0.98 : 1 }],
+      })}
+    >
+      <AppText size={28}>📖</AppText>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <AppText weight="bold">{t('write.cardTitle')}</AppText>
+        <AppText size={12} color={colors.muted} numberOfLines={1}>
+          {t('write.cardBody')}
+        </AppText>
+      </View>
+      <AppText size={20} weight="bold" color={colors.task.icon}>
+        ›
       </AppText>
     </Pressable>
   );

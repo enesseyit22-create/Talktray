@@ -5,7 +5,7 @@ import { AppState } from 'react-native';
 
 import { buildPreviewDraft, buildSeed } from '@/data/seed';
 import { SEED_COPY } from '@/data/seed-copy';
-import { loadDemo, loadPrefs, saveDemo, savePrefs, type DemoState } from '@/data/storage';
+import { clearSnapshot, loadDemo, loadPrefs, loadSnapshot, saveDemo, savePrefs, saveSnapshot, type DemoState } from '@/data/storage';
 import type { Draft, DraftItem, InboxItem, Profile, Recording, SessionUser, Usage } from '@/domain/types';
 import { asLocale, deviceLocale, resolveLocalePreference, translate, useI18n, type Locale } from '@/i18n';
 import { isSupabaseConfigured } from '@/lib/config';
@@ -381,6 +381,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [applyProfile],
   );
 
+  // Keep the launch snapshot current, a moment after things settle.
+  useEffect(() => {
+    if (!ready || mode !== 'supabase' || !user) return;
+    const timer = setTimeout(() => {
+      void saveSnapshot({
+        userId: user.id,
+        user,
+        profile,
+        items,
+        recordings: recordings.slice(0, 200),
+        usage,
+        savedAt: new Date().toISOString(),
+      });
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [items, mode, profile, ready, recordings, usage, user]);
+
   useEffect(() => {
     let active = true;
     (async () => {
@@ -419,14 +436,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (isSupabaseConfigured) {
         const { data } = await supabase.auth.getSession();
         if (data.session?.user) {
+          const sessionUser = data.session.user;
+          // Show the last saved state at once, then refresh from the server in the
+          // background. Only a first launch on this phone waits for the network.
+          const cached = await loadSnapshot(sessionUser.id);
+          if (cached && active) {
+            applyProfile({
+              ...cached.profile,
+              localePreference: prefs.localePreference,
+              locale: resolveLocalePreference(prefs.localePreference, deviceLocale()),
+            });
+            setUser(cached.user);
+            setItems(cached.items);
+            setRecordings(cached.recordings);
+            setUsage(cached.usage);
+            setAppMode('supabase');
+            setReady(true);
+            void loadRemote(sessionUser).catch(() => {
+              if (!active) return;
+              setLoadFailed(true);
+              setBanner(translate(locale, 'errors.network'));
+            });
+            return;
+          }
           try {
-            await loadRemote(data.session.user);
+            await loadRemote(sessionUser);
           } catch {
             if (!active) return;
             setUser({
-              id: data.session.user.id,
-              email: data.session.user.email ?? '',
-              provider: authProvider(data.session.user),
+              id: sessionUser.id,
+              email: sessionUser.email ?? '',
+              provider: authProvider(sessionUser),
             });
             setAppMode('supabase');
             setLoadFailed(true);
@@ -928,6 +968,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await signInWithGoogle();
       },
       signOut: async () => {
+        await clearSnapshot();
         if (mode === 'supabase') await supabase.auth.signOut();
         await logOutPurchases();
         resetStorePremiumReports();
@@ -947,6 +988,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         refreshUsage(0, false, monthPeriod(new Date(), profile.timezone));
       },
       deleteAccount: async () => {
+        await clearSnapshot();
         if (mode === 'supabase') {
           // Audio first, through the Storage API. The database function only removes the account rows.
           if (user) await removeAllAudio(user.id);
