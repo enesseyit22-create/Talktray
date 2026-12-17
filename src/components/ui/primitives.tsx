@@ -385,10 +385,15 @@ export function Sheet({
           setModalHeight((current) => (Math.abs(current - next) < 1 ? current : next));
         }}
       >
-        <Pressable style={styles.backdrop} onPress={onClose} />
+        {/* Dim layer; tapping anywhere on it closes the sheet. */}
+        <Animated.View entering={FadeIn.duration(220)} style={[styles.backdrop, { backgroundColor: colors.scrim }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="close" onPress={onClose} style={styles.fill} />
+        </Animated.View>
         <View pointerEvents="box-none" style={[styles.sheetDock, { paddingTop: topInset }]}>
+          {/* The empty space above the card is a close target too, even where the dim layer is covered. */}
+          <Pressable accessible={false} onPress={onClose} style={styles.fill} />
           <Animated.View
-            entering={SlideInDown.duration(280)}
+            entering={SlideInDown.springify().damping(19).stiffness(170).mass(0.9)}
             style={[
               styles.sheetWrap,
               {
@@ -396,17 +401,36 @@ export function Sheet({
                 marginLeft: Math.max(12, insets.left),
                 marginRight: Math.max(12, insets.right),
                 maxHeight: sheetMax,
+                backgroundColor: colors.bg,
+                borderColor: colors.glassBorder,
+                shadowColor: '#1C1630',
+                shadowOpacity: 0.3,
+                shadowRadius: 30,
+                shadowOffset: { width: 0, height: 16 },
+                elevation: 18,
               },
             ]}
           >
-            <View style={[styles.handle, { backgroundColor: colors.soft }]} />
-            <View style={{ maxHeight: cardMax, overflow: 'hidden' }}>
-              <GlassCard padding={0} style={{ maxHeight: cardMax }}>
-                <BoundedScroll maxHeight={cardMax} contentStyle={styles.sheetContent}>
-                  {children}
-                </BoundedScroll>
-              </GlassCard>
+            <View style={styles.sheetTop}>
+              <View style={[styles.handle, { backgroundColor: colors.soft }]} />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="close"
+                onPress={onClose}
+                hitSlop={10}
+                style={({ pressed }) => [
+                  styles.sheetClose,
+                  { backgroundColor: colors.glass, borderColor: colors.glassBorder, transform: [{ scale: pressed ? 0.9 : 1 }] },
+                ]}
+              >
+                <AppText size={15} weight="bold" color={colors.muted}>
+                  ✕
+                </AppText>
+              </Pressable>
             </View>
+            <BoundedScroll maxHeight={cardMax - 44} contentStyle={styles.sheetContent}>
+              {children}
+            </BoundedScroll>
           </Animated.View>
         </View>
       </View>
@@ -490,19 +514,39 @@ const styles = StyleSheet.create({
   },
   sheetWrap: {
     marginHorizontal: 12,
-    overflow: 'hidden',
     flexShrink: 1,
+    borderRadius: 30,
+    borderWidth: 1,
+  },
+  fill: {
+    flex: 1,
   },
   sheetContent: {
     padding: space.xl,
+    paddingTop: 0,
     gap: 14,
+  },
+  sheetTop: {
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetClose: {
+    position: 'absolute',
+    right: 12,
+    top: 8,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   handle: {
     alignSelf: 'center',
     width: 42,
     height: 5,
     borderRadius: 99,
-    marginBottom: 8,
     opacity: 0.7,
   },
 });

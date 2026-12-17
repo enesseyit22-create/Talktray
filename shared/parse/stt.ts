@@ -59,8 +59,10 @@ export function whisperPrompt(locale: string | null | undefined): string | null 
 export function looksSilent(text: string, segments: unknown, prompt: string | null): boolean {
   const list = Array.isArray(segments) ? (segments as Array<{ no_speech_prob?: number; avg_logprob?: number }>) : [];
   if (list.length) {
+    // Whisper's own "no speech" rule (0.6 and -1.0). A looser cut-off threw away short real
+    // takes such as "süt al", whose single segment often scores around -0.6.
     const silentSegments = list.filter(
-      (segment) => Number(segment.no_speech_prob ?? 0) > 0.6 && Number(segment.avg_logprob ?? 0) < -0.5,
+      (segment) => Number(segment.no_speech_prob ?? 0) > 0.6 && Number(segment.avg_logprob ?? 0) < -1,
     );
     if (silentSegments.length === list.length) return true;
   }

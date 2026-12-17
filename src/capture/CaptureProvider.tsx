@@ -103,6 +103,8 @@ const MIN_RECORDING_MS = 1000;
 const SILENT_PEAK_DB = -58;
 /** Metering samples needed before a take can be judged silent (about 1.5 s at 200 ms). */
 const SILENT_MIN_SAMPLES = 8;
+/** How long a capture note stays on screen before it clears itself. */
+export const ERROR_VISIBLE_MS = 4500;
 
 /**
  * Hands the microphone back to the system after a take. Switching the mode to playback
@@ -129,6 +131,12 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
   }, [busy, state.isRecording]);
   useEffect(() => () => setCaptureBusy(false), []);
   const [error, setError] = useState<string | null>(null);
+  // Notes like "Ses alınamadı" are a nudge, not a state: they fade out by themselves.
+  useEffect(() => {
+    if (!error) return;
+    const timer = setTimeout(() => setError(null), ERROR_VISIBLE_MS);
+    return () => clearTimeout(timer);
+  }, [error]);
   const [pending, setPending] = useState<PendingTake | null>(null);
   const [limits, setLimits] = useState<FreeLimits | null>(null);
   const session = useRef<'idle' | 'starting' | 'live' | 'stopping'>('idle');

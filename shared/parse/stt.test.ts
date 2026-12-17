@@ -35,8 +35,12 @@ describe('silent take detection', () => {
   });
 
   it('flags a take where every segment is no-speech', () => {
-    const segments = [{ no_speech_prob: 0.92, avg_logprob: -0.9 }];
+    const segments = [{ no_speech_prob: 0.92, avg_logprob: -1.3 }];
     expect(looksSilent('Bir şey', segments, prompt)).toBe(true);
+  });
+
+  it('keeps a short real take that Whisper is only unsure about', () => {
+    expect(looksSilent('Süt al.', [{ no_speech_prob: 0.7, avg_logprob: -0.8 }], prompt)).toBe(false);
   });
 
   it('flags a prompt echo', () => {
