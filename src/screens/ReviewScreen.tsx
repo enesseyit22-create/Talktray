@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { atNaturalBreak } from '@/ads/interstitial';
 import { Platform, Pressable, ScrollView, StatusBar, Switch, View } from 'react-native';
 import { router } from 'expo-router';
 import { Trash2 } from 'lucide-react-native';
@@ -140,7 +141,11 @@ export function ReviewScreen() {
               setSaveError(null);
               void app
                 .saveDraft(exportCalendar)
-                .then(() => router.replace('/'))
+                .then(() => {
+                  router.replace('/');
+                  // Saving is a natural break. The ad (free plan only, rarely) shows once Home is back.
+                  setTimeout(() => void atNaturalBreak(app.plan), 700);
+                })
                 .catch((caught) => setSaveError(errorText(caught, t('errors.generic'))))
                 .finally(() => setSaving(false));
             }}

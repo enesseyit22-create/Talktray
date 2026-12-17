@@ -384,6 +384,22 @@ export function AdminScreen() {
     };
   }, [load, loadLimits, t]);
 
+  // The member list (with each member's usage this period) refreshes with the numbers.
+  const queryRef = useRef('');
+  const shownCount = useRef(PAGE);
+  useEffect(() => {
+    queryRef.current = query;
+    shownCount.current = Math.max(PAGE, users.length);
+  }, [query, users.length]);
+  const refreshMembers = useCallback(async () => {
+    const { data, error: membersError } = await supabase.rpc('admin_recent_users', {
+      p_search: queryRef.current,
+      p_limit: Math.min(100, shownCount.current),
+      p_offset: 0,
+    });
+    if (!membersError && Array.isArray(data)) setUsers(data as AdminUser[]);
+  }, []);
+
   // Live: who is in the app now (realtime + every 10 s), and the numbers every 30 s.
   // Paused while the admin's own app is in the background.
   useEffect(() => {
@@ -396,7 +412,10 @@ export function AdminScreen() {
       void loadActive();
       void loadDashboard();
       onlineTimer = setInterval(() => void loadActive(), ONLINE_REFRESH_MS);
-      dashboardTimer = setInterval(() => void loadDashboard(), DASHBOARD_REFRESH_MS);
+      dashboardTimer = setInterval(() => {
+        void loadDashboard();
+        void refreshMembers();
+      }, DASHBOARD_REFRESH_MS);
       clockTimer = setInterval(() => setNow(Date.now()), 15_000);
     };
     const stopTimers = () => {
@@ -421,7 +440,7 @@ export function AdminScreen() {
       sub.remove();
       void supabase.removeChannel(channel);
     };
-  }, [allowed, loadActive, loadDashboard]);
+  }, [allowed, loadActive, loadDashboard, refreshMembers]);
 
   const refresh = async () => {
     setRefreshing(true);
@@ -630,7 +649,12 @@ export function AdminScreen() {
                     name={personName(user)}
                     pro={access.isPro}
                     blocked={Boolean(blocked[user.id])}
-                    meta={t('admin.memberMeta', { count: user.recording_count, date: stamp(user.last_activity || user.created_at) })}
+                    meta={[
+                      access.usage,
+                      t('admin.memberMeta', { count: user.recording_count, date: stamp(user.last_activity || user.created_at) }),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   >
                     {user.email ? (
                       <AppText size={13} color={colors.muted}>

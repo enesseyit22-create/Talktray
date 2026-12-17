@@ -67,3 +67,43 @@ export async function saveDemo(state: DemoState | null) {
   }
   await AsyncStorage.setItem(DEMO, JSON.stringify(state));
 }
+
+const SNAPSHOT = 'talktray.snapshot.v1';
+
+/**
+ * The signed-in account's last loaded state. Launch shows this at once and refreshes from
+ * the server in the background, so a normal open does not wait for the network.
+ */
+export type Snapshot = {
+  userId: string;
+  user: SessionUser;
+  profile: Profile;
+  items: InboxItem[];
+  recordings: Recording[];
+  usage: { period: string; count: number; limit: number; isPro: boolean };
+  savedAt: string;
+};
+
+export async function loadSnapshot(userId: string): Promise<Snapshot | null> {
+  try {
+    const raw = await AsyncStorage.getItem(SNAPSHOT);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Snapshot;
+    if (!parsed || parsed.userId !== userId || !Array.isArray(parsed.items) || !Array.isArray(parsed.recordings)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveSnapshot(snapshot: Snapshot): Promise<void> {
+  try {
+    await AsyncStorage.setItem(SNAPSHOT, JSON.stringify(snapshot));
+  } catch {
+    // A full disk only costs the fast launch.
+  }
+}
+
+export async function clearSnapshot(): Promise<void> {
+  await AsyncStorage.removeItem(SNAPSHOT).catch(() => undefined);
+}

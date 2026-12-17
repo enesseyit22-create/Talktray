@@ -15,6 +15,30 @@ import {
 
 const STORE = 'talktray.notificationIds';
 const CHANNEL = 'reminders';
+/** Reminder notifications carry "Snooze 15 min" and "Done" buttons. */
+const CATEGORY = 'tt-reminder';
+export const SNOOZE_MINUTES = 15;
+let categoryLocale: string | null = null;
+
+async function ensureReminderCategory(locale: string) {
+  if (Platform.OS === 'web' || categoryLocale === locale) return;
+  categoryLocale = locale;
+  // Both buttons open the app so the action runs reliably, even if the app was closed.
+  await Notifications.setNotificationCategoryAsync(CATEGORY, [
+    {
+      identifier: 'snooze',
+      buttonTitle: translate(locale, 'notifications.snooze', { minutes: SNOOZE_MINUTES }),
+      options: { opensAppToForeground: true },
+    },
+    {
+      identifier: 'done',
+      buttonTitle: translate(locale, 'notifications.done'),
+      options: { opensAppToForeground: true },
+    },
+  ]).catch(() => {
+    categoryLocale = null;
+  });
+}
 
 if (Platform.OS === 'ios' || Platform.OS === 'android') {
   Notifications.setNotificationHandler({
@@ -28,6 +52,7 @@ if (Platform.OS === 'ios' || Platform.OS === 'android') {
 }
 
 export async function ensureReminderChannel(locale: string) {
+  await ensureReminderCategory(locale);
   if (Platform.OS !== 'android') return;
   await Notifications.setNotificationChannelAsync(CHANNEL, {
     name: translate(locale, 'notifications.channel'),
@@ -105,6 +130,7 @@ async function scheduleOne(plan: PlannedReminder, locale: string): Promise<boole
     body: bodyFor(plan.offset, plan.title, locale),
     data: { itemId: plan.itemId, url: `talktray://item/${plan.itemId}` },
     sound: 'default' as const,
+    categoryIdentifier: CATEGORY,
     ...(Platform.OS === 'android' ? { priority: Notifications.AndroidNotificationPriority.MAX } : {}),
   };
   // DATE uses the absolute instant. An interval trigger is inexact on Android and drifts.
@@ -122,8 +148,50 @@ async function scheduleOne(plan: PlannedReminder, locale: string): Promise<boole
     return true;
   } catch (error) {
     console.warn('[notifications] exact schedule failed', plan.id, error);
+  }
+  // Android refuses exact alarms when "Alarms & reminders" is off. An interval trigger can
+  // fire a little late, but a late reminder beats a missing one.
+  try {
+    const seconds = Math.max(5, Math.round((plan.fireAt - Date.now()) / 1000));
+    await Notifications.scheduleNotificationAsync({
+      identifier: plan.id,
+      content,
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+        seconds,
+        repeats: false,
+        ...(channelId ? { channelId } : {}),
+      },
+    });
+    return true;
+  } catch (error) {
+    console.warn('[notifications] fallback schedule failed', plan.id, error);
     return false;
   }
+}
+
+/** Schedules the same reminder again a few minutes from now. */
+export async function snoozeReminder(request: Notifications.NotificationRequest, locale: string): Promise<void> {
+  if (Platform.OS === 'web') return;
+  await ensureReminderChannel(locale);
+  const itemId = request.content.data?.itemId;
+  const channelId = Platform.OS === 'android' ? CHANNEL : undefined;
+  await Notifications.scheduleNotificationAsync({
+    identifier: `snz:${typeof itemId === 'string' ? itemId : 'x'}:${Date.now()}`,
+    content: {
+      title: request.content.title ?? translate(locale, 'notifications.reminder'),
+      body: request.content.body ?? '',
+      data: request.content.data ?? {},
+      sound: 'default',
+      categoryIdentifier: CATEGORY,
+    },
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+      seconds: SNOOZE_MINUTES * 60,
+      repeats: false,
+      ...(channelId ? { channelId } : {}),
+    },
+  }).catch((error) => console.warn('[notifications] snooze failed', error));
 }
 
 let syncing = false;
@@ -201,19 +269,42 @@ export async function sendTestNotification(locale: string) {
   }
 }
 
-export function openNotificationTarget(open: (itemId: string) => void) {
+export function openNotificationTarget(actions: ReminderActions) {
   if (Platform.OS === 'web') return;
   const response = Notifications.getLastNotificationResponse();
-  const itemId = response?.notification.request.content.data?.itemId;
-  if (typeof itemId === 'string' && itemId) open(itemId);
+  if (response) handleNotificationResponse(response, actions);
 }
 
-export function listenForNotificationTaps(open: (itemId: string) => void) {
+export type ReminderActions = {
+  open: (itemId: string) => void;
+  done?: (itemId: string) => void;
+  snooze?: (request: Notifications.NotificationRequest) => void;
+};
+
+const handledResponses = new Set<string>();
+
+/** Routes a tap or a button press on a reminder. Each response is handled once. */
+export function handleNotificationResponse(response: Notifications.NotificationResponse, actions: ReminderActions) {
+  const key = `${response.notification.request.identifier}:${response.notification.date}:${response.actionIdentifier}`;
+  if (handledResponses.has(key)) return;
+  handledResponses.add(key);
+  const itemId = response.notification.request.content.data?.itemId;
+  if (response.actionIdentifier === 'snooze') {
+    actions.snooze?.(response.notification.request);
+    void Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(() => undefined);
+    return;
+  }
+  if (response.actionIdentifier === 'done') {
+    if (typeof itemId === 'string' && itemId) actions.done?.(itemId);
+    void Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(() => undefined);
+    return;
+  }
+  if (typeof itemId === 'string' && itemId) actions.open(itemId);
+}
+
+export function listenForNotificationTaps(actions: ReminderActions) {
   if (Platform.OS === 'web') return () => undefined;
-  const sub = Notifications.addNotificationResponseReceivedListener((response) => {
-    const itemId = response.notification.request.content.data?.itemId;
-    if (typeof itemId === 'string' && itemId) open(itemId);
-  });
+  const sub = Notifications.addNotificationResponseReceivedListener((response) => handleNotificationResponse(response, actions));
   return () => sub.remove();
 }
 

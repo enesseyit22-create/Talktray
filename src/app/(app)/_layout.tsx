@@ -1,5 +1,5 @@
 import { Redirect, Stack, router } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import * as Linking from 'expo-linking';
 import * as QuickActions from 'expo-quick-actions';
 import { useQuickActionRouting } from 'expo-quick-actions/router';
@@ -13,13 +13,32 @@ import { AppText } from '@/components/ui/primitives';
 import { useApp } from '@/data/AppProvider';
 import { useI18n } from '@/i18n';
 import { armAutoRecord } from '@/lib/record-signal';
-import { listenForNotificationTaps, openNotificationTarget } from '@/services/notifications';
+import { listenForNotificationTaps, openNotificationTarget, snoozeReminder, type ReminderActions } from '@/services/notifications';
 import { isRecordLink } from '../../../shared/parse/links';
 
 export default function AppLayout() {
-  const { ready, user, banner, clearBanner, loadFailed, retryLoad } = useApp();
+  const { ready, user, banner, clearBanner, loadFailed, retryLoad, items, toggleComplete } = useApp();
   const insets = useSafeAreaInsets();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const localeRef = useRef(locale);
+  // "Done" pressed on a reminder. Kept until the items have loaded (a cold start), then
+  // ticked off once. An item that is already done is never reopened.
+  const pendingDone = useRef(new Set<string>());
+  const flushDone = useRef(() => undefined as void);
+  useEffect(() => {
+    localeRef.current = locale;
+  }, [locale]);
+  useEffect(() => {
+    flushDone.current = () => {
+      if (!ready || items.length === 0) return;
+      for (const id of [...pendingDone.current]) {
+        pendingDone.current.delete(id);
+        const item = items.find((entry) => entry.id === id);
+        if (item && !item.completedAt) void toggleComplete(id);
+      }
+    };
+    flushDone.current();
+  }, [items, ready, toggleComplete]);
   useQuickActionRouting((action) => {
     if (action.id === 'record') armAutoRecord();
   });
@@ -42,9 +61,16 @@ export default function AppLayout() {
       if (!isRecordLink(url)) return;
       armAutoRecord();
     };
-    const openItem = (itemId: string) => router.push(`/home?item=${itemId}`);
-    openNotificationTarget(openItem);
-    const taps = listenForNotificationTaps(openItem);
+    const actions: ReminderActions = {
+      open: (itemId) => router.push(`/home?item=${itemId}`),
+      done: (itemId) => {
+        pendingDone.current.add(itemId);
+        flushDone.current();
+      },
+      snooze: (request) => void snoozeReminder(request, localeRef.current),
+    };
+    openNotificationTarget(actions);
+    const taps = listenForNotificationTaps(actions);
     void Linking.getInitialURL().then(open);
     const sub = Linking.addEventListener('url', ({ url }) => open(url));
     return () => {
