@@ -42,7 +42,7 @@ Talktray mikrofonu yalnızca sen kayıt yaparken kullanır, arka planda kayıt y
 ÜCRETSİZ VE PRO
 • Ücretsiz: ayda 25 kayıt
 • Talktray Pro: aylık 7,99 $ veya yıllık 49,99 $, cömert bir adil kullanım sınırıyla
-• Hiçbir planda reklam yok
+• Ücretsiz sürümde reklam gösterilir; reklam izleyerek ek ücretsiz kayıt kazanabilirsin. Pro reklamsızdır.
 Fiyatlar ABD doları cinsindendir; ülkendeki fiyat satın almadan önce uygulamada gösterilir. Abonelik, dönem bitiminden en az 24 saat önce iptal edilmezse otomatik olarak yenilenir. Aboneliğini hesap ayarlarından yönetebilir veya iptal edebilirsin.
 
 Bir kez söyle. Talktray düzenlesin.
@@ -85,7 +85,7 @@ Talktray mikrofonu yalnızca sen kayıt yaparken kullanır, arka planda kayıt y
 ÜCRETSİZ VE PRO
 • Ücretsiz: ayda 25 kayıt
 • Talktray Pro: aylık 7,99 $ veya yıllık 49,99 $, cömert bir adil kullanım sınırıyla
-• Hiçbir planda reklam yok
+• Ücretsiz sürümde reklam gösterilir; reklam izleyerek ek ücretsiz kayıt kazanabilirsin. Pro reklamsızdır.
 Fiyatlar ABD doları cinsindendir; ülkendeki fiyat satın almadan önce uygulamada gösterilir. Abonelik, dönem bitiminden en az 24 saat önce iptal edilmezse otomatik olarak yenilenir. Aboneliğini hesap ayarlarından yönetebilir veya iptal edebilirsin.
 
 Bir kez söyle. Talktray düzenlesin.

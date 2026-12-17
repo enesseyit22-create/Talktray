@@ -622,7 +622,7 @@ export const en = {
     deleteRecordings: 'Delete all recordings',
     deleteRecordingsTitle: 'Delete every recording?',
     deleteRecordingsBody: "Audio, transcripts, and every item made from them go, with their reminders and calendar entries. Items you added by hand stay.",
-    dataUse: 'Audio you record is sent to TalkTray’s server and transcribed by Groq. We do not show ads, track you across other apps, or sell your data.',
+    dataUse: 'Audio you record is sent to TalkTray’s server and transcribed by Groq. Free accounts see ads from Google AdMob; Pro is ad-free. We do not sell your data.',
     support: 'Support',
     contact: 'Contact support',
     rate: 'Rate TalkTray',

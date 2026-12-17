@@ -42,7 +42,7 @@ Talktray n'utilise le micro que pendant l'enregistrement. Il n'enregistre rien e
 GRATUIT ET PRO
 • Gratuit : 25 enregistrements par mois
 • Talktray Pro : 7,99 $ par mois ou 49,99 $ par an, avec une limite d'usage raisonnable et généreuse
-• Aucune publicité, quelle que soit l'offre
+• La version gratuite affiche des publicités ; regardez-en une pour gagner un enregistrement de plus. Pro est sans publicité.
 Prix en dollars américains ; le prix local s'affiche dans l'app avant l'achat. L'abonnement se renouvelle automatiquement sauf résiliation au moins 24 heures avant la fin de la période en cours. Vous pouvez le gérer ou le résilier dans les réglages de votre compte.
 
 Dites-le une fois. Talktray s'occupe du tri.
@@ -85,7 +85,7 @@ Talktray n'utilise le micro que pendant l'enregistrement. Il n'enregistre rien e
 GRATUIT ET PRO
 • Gratuit : 25 enregistrements par mois
 • Talktray Pro : 7,99 $ par mois ou 49,99 $ par an, avec une limite d'usage raisonnable et généreuse
-• Aucune publicité, quelle que soit l'offre
+• La version gratuite affiche des publicités ; regardez-en une pour gagner un enregistrement de plus. Pro est sans publicité.
 Prix en dollars américains ; le prix local s'affiche dans l'app avant l'achat. L'abonnement se renouvelle automatiquement sauf résiliation au moins 24 heures avant la fin de la période en cours. Vous pouvez le gérer ou le résilier dans les réglages de votre compte.
 
 Dites-le une fois. Talktray s'occupe du tri.

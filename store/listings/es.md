@@ -42,7 +42,7 @@ Talktray solo usa el micrófono mientras grabas. No graba en segundo plano. Nada
 GRATIS Y PRO
 • Gratis: 25 grabaciones al mes
 • Talktray Pro: 7,99 US$ al mes o 49,99 US$ al año, con un límite de uso razonable y generoso
-• Sin anuncios en ningún plan
+• El plan gratuito muestra anuncios y puedes ver uno para ganar una grabación extra. Pro no tiene anuncios.
 Precios en dólares estadounidenses; el precio local se muestra en la app antes de comprar. La suscripción se renueva automáticamente salvo que la canceles al menos 24 horas antes del final del periodo. Puedes gestionarla o cancelarla en los ajustes de tu cuenta.
 
 Dilo una vez. Talktray lo ordena.
@@ -85,7 +85,7 @@ Talktray solo usa el micrófono mientras grabas. No graba en segundo plano. Nada
 GRATIS Y PRO
 • Gratis: 25 grabaciones al mes
 • Talktray Pro: 7,99 US$ al mes o 49,99 US$ al año, con un límite de uso razonable y generoso
-• Sin anuncios en ningún plan
+• El plan gratuito muestra anuncios y puedes ver uno para ganar una grabación extra. Pro no tiene anuncios.
 Precios en dólares estadounidenses; el precio local se muestra en la app antes de comprar. La suscripción se renueva automáticamente salvo que la canceles al menos 24 horas antes del final del periodo. Puedes gestionarla o cancelarla en los ajustes de tu cuenta.
 
 Dilo una vez. Talktray lo ordena.

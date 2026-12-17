@@ -624,7 +624,7 @@ export const tr: Dictionary = {
     deleteRecordings: 'Tüm kayıtları sil',
     deleteRecordingsTitle: 'Bütün kayıtlar silinsin mi?',
     deleteRecordingsBody: "Sesler, dökümler ve onlardan çıkan bütün öğeler hatırlatma ve takvim kayıtlarıyla birlikte silinir. Elle eklediklerin durur.",
-    dataUse: 'Kaydettiğin ses TalkTray sunucusuna gider ve Groq ile yazıya dökülür. Reklam yok, başka uygulamalarda izleme yok, veri satışı yok.',
+    dataUse: 'Kaydettiğin ses TalkTray sunucusuna gider ve Groq ile yazıya dökülür. Ücretsiz hesaplarda Google AdMob reklamları gösterilir; Pro reklamsızdır. Verilerini satmayız.',
     support: 'Destek',
     contact: 'Desteğe yaz',
     rate: 'TalkTray’i değerlendir',

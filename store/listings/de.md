@@ -42,7 +42,7 @@ Talktray nutzt das Mikrofon nur, während du aufnimmst. Im Hintergrund wird nich
 KOSTENLOS UND PRO
 • Kostenlos: 25 Aufnahmen pro Monat
 • Talktray Pro: 7,99 $ pro Monat oder 49,99 $ pro Jahr, mit großzügiger Fair-Use-Grenze
-• Keine Werbung, in keinem Tarif
+• Die kostenlose Version zeigt Werbung; mit einem Werbevideo erhältst du eine zusätzliche Aufnahme. Pro ist werbefrei.
 Preise in US-Dollar; dein lokaler Preis wird vor dem Kauf in der App angezeigt. Abos verlängern sich automatisch, wenn sie nicht mindestens 24 Stunden vor Ablauf des Zeitraums gekündigt werden. Verwalten oder kündigen kannst du sie in deinen Kontoeinstellungen.
 
 Einmal sagen. Talktray sortiert.
@@ -85,7 +85,7 @@ Talktray nutzt das Mikrofon nur, während du aufnimmst. Im Hintergrund wird nich
 KOSTENLOS UND PRO
 • Kostenlos: 25 Aufnahmen pro Monat
 • Talktray Pro: 7,99 $ pro Monat oder 49,99 $ pro Jahr, mit großzügiger Fair-Use-Grenze
-• Keine Werbung, in keinem Tarif
+• Die kostenlose Version zeigt Werbung; mit einem Werbevideo erhältst du eine zusätzliche Aufnahme. Pro ist werbefrei.
 Preise in US-Dollar; dein lokaler Preis wird vor dem Kauf in der App angezeigt. Abos verlängern sich automatisch, wenn sie nicht mindestens 24 Stunden vor Ablauf des Zeitraums gekündigt werden. Verwalten oder kündigen kannst du sie in deinen Kontoeinstellungen.
 
 Einmal sagen. Talktray sortiert.

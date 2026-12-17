@@ -42,7 +42,7 @@ Talktray hanya memakai mikrofon saat kamu merekam. Tidak ada perekaman di latar 
 GRATIS DAN PRO
 • Gratis: 25 rekaman per bulan
 • Talktray Pro: US$7,99 per bulan atau US$49,99 per tahun, dengan batas pemakaian wajar yang longgar
-• Tanpa iklan di paket mana pun
+• Paket gratis menampilkan iklan, dan kamu bisa menonton satu iklan untuk rekaman gratis tambahan. Pro bebas iklan.
 Harga dalam dolar AS; harga lokal ditampilkan di aplikasi sebelum kamu membeli. Langganan diperpanjang otomatis kecuali dibatalkan paling lambat 24 jam sebelum periode berakhir. Kamu bisa mengelola atau membatalkannya di pengaturan akun.
 
 Ucapkan sekali. Biar Talktray yang merapikan.
@@ -85,7 +85,7 @@ Talktray hanya memakai mikrofon saat kamu merekam. Tidak ada perekaman di latar 
 GRATIS DAN PRO
 • Gratis: 25 rekaman per bulan
 • Talktray Pro: US$7,99 per bulan atau US$49,99 per tahun, dengan batas pemakaian wajar yang longgar
-• Tanpa iklan di paket mana pun
+• Paket gratis menampilkan iklan, dan kamu bisa menonton satu iklan untuk rekaman gratis tambahan. Pro bebas iklan.
 Harga dalam dolar AS; harga lokal ditampilkan di aplikasi sebelum kamu membeli. Langganan diperpanjang otomatis kecuali dibatalkan paling lambat 24 jam sebelum periode berakhir. Kamu bisa mengelola atau membatalkannya di pengaturan akun.
 
 Ucapkan sekali. Biar Talktray yang merapikan.

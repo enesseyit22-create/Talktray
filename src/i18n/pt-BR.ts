@@ -624,7 +624,7 @@ export const ptBR: Dictionary = {
     deleteRecordings: 'Apagar todas as gravações',
     deleteRecordingsTitle: 'Apagar todas as gravações?',
     deleteRecordingsBody: "Áudios, transcrições e todos os itens criados a partir deles são apagados, com lembretes e eventos da agenda. O que você adicionou à mão fica.",
-    dataUse: 'O áudio que você grava vai para o servidor do TalkTray e o Groq transcreve. Não há anúncios, não rastreamos você em outros apps e não vendemos seus dados.',
+    dataUse: 'O áudio que você grava vai para o servidor do TalkTray e o Groq transcreve. Contas gratuitas veem anúncios do Google AdMob; o Pro não tem anúncios. Não vendemos seus dados.',
     support: 'Suporte',
     contact: 'Falar com o suporte',
     rate: 'Avaliar o TalkTray',
