@@ -42,7 +42,7 @@ Talktray only uses the microphone while you are recording. It does not record in
 FREE AND PRO
 • Free: 25 recordings a month
 • Talktray Pro: $7.99 a month or $49.99 a year, with a generous fair-use cap
-• No ads on any plan
+• The free plan shows ads, and you can watch one to earn an extra free recording. Pro is ad-free.
 Prices are in US dollars; your local price is shown in the app before you buy. Subscriptions renew automatically unless cancelled at least 24 hours before the end of the current period. You can manage or cancel them in your account settings.
 
 Say it once. Talktray sorts it.
@@ -85,7 +85,7 @@ Talktray only uses the microphone while you are recording. It does not record in
 FREE AND PRO
 • Free: 25 recordings a month
 • Talktray Pro: $7.99 a month or $49.99 a year, with a generous fair-use cap
-• No ads on any plan
+• The free plan shows ads, and you can watch one to earn an extra free recording. Pro is ad-free.
 Prices are in US dollars; your local price is shown in the app before you buy. Subscriptions renew automatically unless cancelled at least 24 hours before the end of the current period. You can manage or cancel them in your account settings.
 
 Say it once. Talktray sorts it.

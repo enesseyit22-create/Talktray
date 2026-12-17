@@ -575,7 +575,7 @@ export const ja: Dictionary = {
     deleteRecordings: 'すべての録音を削除',
     deleteRecordingsTitle: '録音をすべて削除しますか？',
     deleteRecordingsBody: "音声、文字起こし、そこから作られた項目がリマインダーやカレンダーの予定ごと削除されます。手動で追加した項目は残ります。",
-    dataUse: '録音した音声はTalkTrayのサーバーに送られ、Groqが文字起こしします。広告は出さず、他のアプリをまたいで追跡せず、データを販売しません。',
+    dataUse: '録音した音声はTalkTrayのサーバーに送られ、Groqが文字起こしします。無料アカウントにはGoogle AdMobの広告が表示されます（Proは広告なし）。データを販売することはありません。',
     support: 'サポート',
     contact: 'サポートに連絡',
     rate: 'TalkTrayを評価',

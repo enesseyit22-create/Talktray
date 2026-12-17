@@ -575,7 +575,7 @@ export const id: Dictionary = {
     deleteRecordings: 'Hapus semua rekaman',
     deleteRecordingsTitle: 'Hapus semua rekaman?',
     deleteRecordingsBody: "Audio, transkrip, dan semua item yang dibuat darinya dihapus, beserta pengingat dan entri kalender. Item yang kamu tambah manual tetap ada.",
-    dataUse: 'Audio yang kamu rekam dikirim ke server TalkTray dan ditranskrip oleh Groq. Tidak ada iklan, tidak ada pelacakan lintas aplikasi, dan data tidak dijual.',
+    dataUse: 'Audio yang kamu rekam dikirim ke server TalkTray dan ditranskrip oleh Groq. Akun gratis melihat iklan dari Google AdMob; Pro bebas iklan. Kami tidak menjual datamu.',
     support: 'Dukungan',
     contact: 'Hubungi dukungan',
     rate: 'Nilai TalkTray',

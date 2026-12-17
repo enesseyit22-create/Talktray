@@ -575,7 +575,7 @@ export const fr: Dictionary = {
     deleteRecordings: 'Supprimer tous les enregistrements',
     deleteRecordingsTitle: 'Supprimer tous les enregistrements ?',
     deleteRecordingsBody: "L’audio, les transcriptions et tous les éléments créés sont supprimés, avec leurs rappels et entrées d’agenda. Ce que tu as ajouté à la main reste.",
-    dataUse: 'L’audio que tu enregistres part vers le serveur TalkTray et Groq le transcrit. Pas de pub, pas de suivi entre les apps, pas de vente de données.',
+    dataUse: 'L’audio que tu enregistres part vers le serveur TalkTray et Groq le transcrit. Les comptes gratuits voient des pubs Google AdMob ; Pro est sans pub. Nous ne vendons pas tes données.',
     support: 'Aide',
     contact: 'Contacter l’aide',
     rate: 'Noter TalkTray',

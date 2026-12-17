@@ -575,7 +575,7 @@ export const de: Dictionary = {
     deleteRecordings: 'Alle Aufnahmen löschen',
     deleteRecordingsTitle: 'Alle Aufnahmen löschen?',
     deleteRecordingsBody: "Audio, Transkripte und alle daraus erstellten Einträge werden samt Erinnerungen und Kalendereinträgen gelöscht. Von Hand hinzugefügte bleiben.",
-    dataUse: 'Audio, das du aufnimmst, geht an den TalkTray-Server und wird von Groq transkribiert. Keine Werbung, kein Tracking über andere Apps, kein Verkauf deiner Daten.',
+    dataUse: 'Audio, das du aufnimmst, geht an den TalkTray-Server und wird von Groq transkribiert. Kostenlose Konten sehen Werbung über Google AdMob; Pro ist werbefrei. Wir verkaufen deine Daten nicht.',
     support: 'Hilfe',
     contact: 'Support kontaktieren',
     rate: 'TalkTray bewerten',

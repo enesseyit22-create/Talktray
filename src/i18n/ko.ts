@@ -575,7 +575,7 @@ export const ko: Dictionary = {
     deleteRecordings: '모든 녹음 삭제',
     deleteRecordingsTitle: '모든 녹음을 삭제할까요?',
     deleteRecordingsBody: "오디오, 받아쓰기, 거기서 만든 모든 항목이 알림과 캘린더 일정까지 함께 삭제돼요. 직접 추가한 항목은 남아요.",
-    dataUse: '녹음한 음성은 TalkTray 서버로 보내지고 Groq가 받아씁니다. 광고 없음, 다른 앱을 가로지르는 추적 없음, 데이터 판매 없음.',
+    dataUse: '녹음한 음성은 TalkTray 서버로 보내지고 Groq가 받아씁니다. 무료 계정에는 Google AdMob 광고가 표시되며 Pro는 광고가 없어요. 데이터는 판매하지 않아요.',
     support: '지원',
     contact: '지원 문의',
     rate: 'TalkTray 평가',
