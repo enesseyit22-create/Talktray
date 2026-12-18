@@ -95,7 +95,13 @@ export function WriteScreen() {
   const baseLetters = existing ? letterCount(`${existing.title} ${existing.notes ?? ''}`) : 0;
   const letters = Math.max(0, letterCount(`${title} ${body}`) - baseLetters);
   const overLimit = longTextOverLimit(letters, used, limit, app.usage.isPro);
-  const left = lettersLeft(used, limit);
+  // What is left after this text: it goes down while typing, and becomes final on save.
+  const left = lettersLeft(used + letters, limit);
+  const hasDraft = !existing && Boolean(title.trim() || body.trim());
+  const clearDraft = () => {
+    setDrafts((current) => ({ ...current, [mode]: { title: '', body: '' } }));
+    setRecordingId(null);
+  };
   const canSave = Boolean(title.trim() || body.trim());
 
   useEffect(() => {
@@ -282,6 +288,30 @@ export function WriteScreen() {
           </ScrollView>
         ) : null}
         <AppText color={colors.muted}>{t(`write.hints.${mode}`)}</AppText>
+        {hasDraft ? (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+              borderRadius: 14,
+              paddingVertical: 8,
+              paddingHorizontal: 12,
+              backgroundColor: colors.glass,
+              borderWidth: 1,
+              borderColor: colors.glassBorder,
+            }}
+          >
+            <AppText size={13} weight="semibold" color={colors.muted} style={{ flex: 1 }}>
+              {t('write.draftNote')}
+            </AppText>
+            <Pressable accessibilityRole="button" onPress={clearDraft} hitSlop={8}>
+              <AppText size={13} weight="bold" color={colors.danger}>
+                {t('write.clearDraft')}
+              </AppText>
+            </Pressable>
+          </View>
+        ) : null}
         <TextInput
           value={title}
           onChangeText={setTitle}
@@ -308,6 +338,18 @@ export function WriteScreen() {
             ? t('write.words', { count: words })
             : t('write.wordsFree', { count: letters, left: left ?? 0, limit })}
         </AppText>
+        {!app.usage.isPro && limit ? (
+          <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.glass, overflow: 'hidden' }}>
+            <View
+              style={{
+                height: 6,
+                borderRadius: 3,
+                width: `${Math.min(100, ((left ?? 0) / limit) * 100)}%`,
+                backgroundColor: overLimit ? colors.danger : colors.primary,
+              }}
+            />
+          </View>
+        ) : null}
         {overLimit ? (
           <Pressable
             accessibilityRole="button"
