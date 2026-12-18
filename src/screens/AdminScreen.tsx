@@ -173,6 +173,7 @@ export function AdminScreen() {
     free_recordings_per_month: '25',
     free_max_seconds_per_recording: '',
     free_max_items: '',
+    free_long_text_chars: '3000',
   });
   const [limitMessage, setLimitMessage] = useState<string | null>(null);
   const [savingLimits, setSavingLimits] = useState(false);
@@ -225,6 +226,7 @@ export function AdminScreen() {
       free_max_seconds_per_recording:
         parsed.free_max_seconds_per_recording == null ? '' : String(parsed.free_max_seconds_per_recording),
       free_max_items: parsed.free_max_items == null ? '' : String(parsed.free_max_items),
+      free_long_text_chars: parsed.free_long_text_chars == null ? '' : String(parsed.free_long_text_chars),
     });
   };
 
@@ -784,6 +786,7 @@ export function AdminScreen() {
                   ['free_recordings_per_day', 'admin.perDay'],
                   ['free_max_seconds_per_recording', 'admin.maxSeconds'],
                   ['free_max_items', 'admin.maxItems'],
+                  ['free_long_text_chars', 'admin.longTextChars'],
                 ] as const
               ).map(([key, label]) => (
                 <Field

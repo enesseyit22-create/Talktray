@@ -59,14 +59,19 @@ export function whisperPrompt(locale: string | null | undefined): string | null 
 export function looksSilent(text: string, segments: unknown, prompt: string | null): boolean {
   const list = Array.isArray(segments) ? (segments as Array<{ no_speech_prob?: number; avg_logprob?: number }>) : [];
   if (list.length) {
+    // Whisper's own "no speech" rule (0.6 and -1.0). A looser cut-off threw away short real
+    // takes such as "süt al", whose single segment often scores around -0.6.
     const silentSegments = list.filter(
-      (segment) => Number(segment.no_speech_prob ?? 0) > 0.6 && Number(segment.avg_logprob ?? 0) < -0.5,
+      (segment) => Number(segment.no_speech_prob ?? 0) > 0.6 && Number(segment.avg_logprob ?? 0) < -1,
     );
     if (silentSegments.length === list.length) return true;
   }
   const plain = normalizeSpeech(text);
   if (!plain) return true;
   if (STOCK_HALLUCINATIONS.has(plain)) return true;
+  // "Thank you. Thank you. Thank you." is the same stock phrase said over and over.
+  const sentences = [...new Set(text.split(/[.!?。！？]+/).map((part) => normalizeSpeech(part)).filter(Boolean))];
+  if (sentences.length === 1 && STOCK_HALLUCINATIONS.has(sentences[0])) return true;
   if (prompt) {
     // A real request can reuse a few prompt words ("yarın bankayı ara"). An echo reuses most of the prompt.
     const promptWords = new Set(normalizeSpeech(prompt).split(' ').filter((word) => word.length > 2));
@@ -101,6 +106,11 @@ const STOCK_HALLUCINATIONS = new Set(
     'teşekkürler',
     'teşekkür ederim',
     'izlediğiniz için teşekkürler',
+    'izlediğiniz için teşekkür ederim',
+    'izlediğiniz için teşekkür ederiz',
+    'legenda por sônia ruberti',
+    'legendas pela comunidade amara org',
+    'subtitles by the amara org community',
     'abone olmayı unutmayın',
     'altyazı m k',
     'merci',

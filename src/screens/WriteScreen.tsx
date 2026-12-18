@@ -8,8 +8,8 @@ import {
   useAudioRecorderState,
 } from 'expo-audio';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Platform, Pressable, ScrollView, Share, StatusBar, TextInput } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Platform, Pressable, ScrollView, Share, StatusBar, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { IOS_SPEECH_BIT_RATE, IOS_SPEECH_SAMPLE_RATE, speechRecordingCore } from '@/capture/speech-recording';
@@ -21,7 +21,20 @@ import { recordingClock } from '@/lib/format';
 import { sheetTopInset } from '@/lib/layout';
 import { useTheme } from '@/theme/ThemeProvider';
 import { cleanLongText, wordCount } from '../../shared/parse/long-text';
-import { FREE_LONG_TEXT_WORDS, isLongTextMode, LONG_TEXT_EMOJI, LONG_TEXT_MODES, longTextOverLimit, type LongTextMode } from '@/lib/long-text-modes';
+import { loadFreeLimits } from '@/lib/free-limits';
+import {
+  emptyDrafts,
+  fallbackTitle,
+  isLongTextMode,
+  letterCount,
+  lettersLeft,
+  LONG_TEXT_EMOJI,
+  LONG_TEXT_MODES,
+  longTextOverLimit,
+  type LongTextDrafts,
+  type LongTextMode,
+} from '@/lib/long-text-modes';
+import { addLongTextUsed, loadDrafts, readLongTextUsed, saveDrafts } from '@/lib/long-text-usage';
 import { PRO_MAX_SECONDS_PER_RECORDING } from '../../shared/parse/quota';
 
 const SPEECH = {
@@ -46,8 +59,11 @@ export function WriteScreen() {
   const itemId = Array.isArray(params.id) ? params.id[0] : params.id;
   const app = useApp();
   const existing = itemId ? app.items.find((item) => item.id === itemId) : null;
-  const [title, setTitle] = useState(existing?.title ?? '');
-  const [body, setBody] = useState(existing?.notes ?? '');
+  // Editing a saved note uses its own fields; a new text keeps one draft per kind, kept on the phone.
+  const [editTitle, setEditTitle] = useState(existing?.title ?? '');
+  const [editBody, setEditBody] = useState(existing?.notes ?? '');
+  const [drafts, setDrafts] = useState<LongTextDrafts>(emptyDrafts);
+  const draftsReady = useRef(false);
   const [recordingId, setRecordingId] = useState<string | null>(existing?.recordingId ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -55,8 +71,72 @@ export function WriteScreen() {
   const state = useAudioRecorderState(recorder, 250);
   const maxSeconds = app.usage.isPro ? PRO_MAX_SECONDS_PER_RECORDING : null;
   const [mode, setMode] = useState<LongTextMode>(isLongTextMode(modeParam) ? modeParam : 'story');
+  const title = existing ? editTitle : drafts[mode].title;
+  const body = existing ? editBody : drafts[mode].body;
+  const setTitle = (value: string) => {
+    if (existing) setEditTitle(value);
+    else setDrafts((current) => ({ ...current, [mode]: { ...current[mode], title: value } }));
+  };
+  const setBody = (next: string | ((current: string) => string)) => {
+    if (existing) {
+      setEditBody(next);
+      return;
+    }
+    setDrafts((current) => {
+      const value = typeof next === 'function' ? next(current[mode].body) : next;
+      return { ...current, [mode]: { ...current[mode], body: value } };
+    });
+  };
   const words = wordCount(`${title} ${body}`);
-  const overLimit = longTextOverLimit(words, app.usage.isPro);
+  const userId = app.user?.id ?? null;
+  const [used, setUsed] = useState(0);
+  const [limit, setLimit] = useState<number | null>(3000);
+  // Editing only costs the letters it adds; a new text costs all of its letters.
+  const baseLetters = existing ? letterCount(`${existing.title} ${existing.notes ?? ''}`) : 0;
+  const letters = Math.max(0, letterCount(`${title} ${body}`) - baseLetters);
+  const overLimit = longTextOverLimit(letters, used, limit, app.usage.isPro);
+  const left = lettersLeft(used, limit);
+  const canSave = Boolean(title.trim() || body.trim());
+
+  useEffect(() => {
+    let active = true;
+    void readLongTextUsed(userId).then((value) => active && setUsed(value));
+    void loadFreeLimits().then((value) => active && setLimit(value.free_long_text_chars));
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+
+  useEffect(() => {
+    if (existing) return;
+    let active = true;
+    void loadDrafts().then((stored) => {
+      if (!active) return;
+      // Anything typed before the drafts loaded wins over the stored copy.
+      setDrafts((current) =>
+        Object.fromEntries(
+          LONG_TEXT_MODES.map((key) => [key, current[key].title || current[key].body ? current[key] : stored[key]]),
+        ) as LongTextDrafts,
+      );
+      draftsReady.current = true;
+    });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (existing || !draftsReady.current) return;
+    const timer = setTimeout(() => void saveDrafts(drafts), 600);
+    return () => clearTimeout(timer);
+  }, [drafts, existing]);
+
+  useEffect(() => {
+    if (!error) return;
+    const timer = setTimeout(() => setError(null), 4500);
+    return () => clearTimeout(timer);
+  }, [error]);
 
   const stopAndAppend = async () => {
     const durationMs = state.durationMillis;
@@ -107,23 +187,33 @@ export function WriteScreen() {
   };
 
   const save = async () => {
+    if (!canSave) return;
     if (overLimit) {
       router.push('/paywall');
       return;
     }
+    // One letter is enough: a missing title comes from the text, a missing text from the title.
+    const finalTitle = title.trim() || fallbackTitle(body, t(`write.modes.${mode}`));
+    const finalBody = body.trim() || title.trim();
     setBusy(true);
     setError(null);
     try {
       if (existing) {
-        await app.updateItem(existing.id, { title: title.trim(), notes: body.trim() });
+        await app.updateItem(existing.id, { title: finalTitle, notes: finalBody });
+        await addLongTextUsed(userId, letters, used);
         router.back();
         return;
       }
-      const result = await app.saveLongDocument({ title, body, recordingId });
+      const result = await app.saveLongDocument({ title: finalTitle, body: finalBody, recordingId });
       if (result === 'quota') {
         router.push('/paywall');
         return;
       }
+      await addLongTextUsed(userId, letters, used);
+      const cleared = { ...drafts, [mode]: { title: '', body: '' } };
+      setDrafts(cleared);
+      await saveDrafts(cleared);
+      setRecordingId(null);
       router.back();
     } catch {
       setError(t('errors.saveFailed'));
@@ -159,7 +249,9 @@ export function WriteScreen() {
                   key={key}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
-                  onPress={() => setMode(key)}
+                  onPress={() => {
+                    if (!state.isRecording) setMode(key);
+                  }}
                   style={({ pressed }) => ({
                     width: 104,
                     minHeight: 92,
@@ -172,7 +264,15 @@ export function WriteScreen() {
                     transform: [{ scale: pressed ? 0.96 : 1 }],
                   })}
                 >
-                  <AppText size={26}>{LONG_TEXT_EMOJI[key]}</AppText>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                    <AppText size={26}>{LONG_TEXT_EMOJI[key]}</AppText>
+                    {drafts[key].title.trim() || drafts[key].body.trim() ? (
+                      <View
+                        accessibilityLabel={t('write.hasDraft')}
+                        style={{ width: 9, height: 9, borderRadius: 5, marginTop: 4, backgroundColor: active ? colors.onPrimary : colors.primary }}
+                      />
+                    ) : null}
+                  </View>
                   <AppText size={13} weight="bold" color={active ? colors.onPrimary : colors.text} numberOfLines={2}>
                     {t(`write.modes.${key}`)}
                   </AppText>
@@ -204,9 +304,9 @@ export function WriteScreen() {
           }}
         />
         <AppText size={13} color={overLimit ? colors.danger : colors.muted}>
-          {app.usage.isPro
+          {app.usage.isPro || limit == null
             ? t('write.words', { count: words })
-            : t('write.wordsFree', { count: words, limit: FREE_LONG_TEXT_WORDS })}
+            : t('write.wordsFree', { count: letters, left: left ?? 0, limit })}
         </AppText>
         {overLimit ? (
           <Pressable
@@ -214,9 +314,9 @@ export function WriteScreen() {
             onPress={() => router.push('/paywall')}
             style={{ borderRadius: 18, padding: 14, gap: 4, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.primary }}
           >
-            <AppText weight="bold">{t('write.limitTitle', { limit: FREE_LONG_TEXT_WORDS })}</AppText>
+            <AppText weight="bold">{t('write.limitTitle')}</AppText>
             <AppText size={13} color={colors.muted}>
-              {t('write.limitBody')}
+              {t('write.limitBody', { limit: limit ?? 0 })}
             </AppText>
             <AppText size={14} weight="bold" color={colors.primary}>
               {t('write.goPro')}
@@ -240,7 +340,7 @@ export function WriteScreen() {
           label={overLimit ? t('write.goPro') : t('write.save')}
           onPress={() => void save()}
           loading={busy}
-          disabled={!title.trim() || !body.trim()}
+          disabled={!canSave}
         />
       </ScrollView>
     </Aurora>

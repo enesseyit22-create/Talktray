@@ -35,8 +35,12 @@ describe('silent take detection', () => {
   });
 
   it('flags a take where every segment is no-speech', () => {
-    const segments = [{ no_speech_prob: 0.92, avg_logprob: -0.9 }];
+    const segments = [{ no_speech_prob: 0.92, avg_logprob: -1.3 }];
     expect(looksSilent('Bir şey', segments, prompt)).toBe(true);
+  });
+
+  it('keeps a short real take that Whisper is only unsure about', () => {
+    expect(looksSilent('Süt al.', [{ no_speech_prob: 0.7, avg_logprob: -0.8 }], prompt)).toBe(false);
   });
 
   it('flags a prompt echo', () => {
@@ -47,5 +51,16 @@ describe('silent take detection', () => {
     expect(looksSilent('Yarın bankayı ara, süt ve ekmek al.', [{ no_speech_prob: 0.02, avg_logprob: -0.2 }], prompt)).toBe(false);
     expect(looksSilent('Cuma günü annemi ara ve hediye al', [], prompt)).toBe(false);
     expect(looksSilent('Teşekkür kartı yaz ve Ayşe’ye gönder', [], prompt)).toBe(false);
+  });
+});
+
+describe('more stock phrases seen in production', () => {
+  it('flags them', () => {
+    expect(looksSilent('İzlediğiniz için teşekkür ederim.', [], null)).toBe(true);
+    expect(looksSilent('Legenda por Sônia Ruberti', [], null)).toBe(true);
+    expect(looksSilent('Thank you. Thank you. Thank you.', [], null)).toBe(true);
+  });
+  it('keeps a real request that ends with thanks', () => {
+    expect(looksSilent('Yarın saat 9 gibi başlayacak, akşam 8 gibi bitecek. Teşekkürler.', [], null)).toBe(false);
   });
 });

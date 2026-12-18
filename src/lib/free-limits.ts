@@ -6,6 +6,8 @@ export type FreeLimits = {
   free_recordings_per_month: number | null;
   free_max_seconds_per_recording: number | null;
   free_max_items: number | null;
+  /** Letters a free account may write across all long texts, for life. Null means no cap. */
+  free_long_text_chars: number | null;
 };
 
 /** Matches the seeded row: the only hard-coded free cap today is 25 recordings a month. */
@@ -14,6 +16,7 @@ export const DEFAULT_FREE_LIMITS: FreeLimits = {
   free_recordings_per_month: 25,
   free_max_seconds_per_recording: null,
   free_max_items: null,
+  free_long_text_chars: 3000,
 };
 
 function limitOrNull(value: unknown): number | null {
@@ -33,6 +36,10 @@ export function parseFreeLimits(value: unknown): FreeLimits {
         : limitOrNull(record.free_recordings_per_month),
     free_max_seconds_per_recording: limitOrNull(record.free_max_seconds_per_recording),
     free_max_items: limitOrNull(record.free_max_items),
+    free_long_text_chars:
+      !('free_long_text_chars' in record)
+        ? DEFAULT_FREE_LIMITS.free_long_text_chars
+        : limitOrNull(record.free_long_text_chars),
   };
 }
 

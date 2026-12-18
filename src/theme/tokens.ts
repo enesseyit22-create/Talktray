@@ -8,6 +8,8 @@ export type Palette = {
   onPrimary: string;
   glass: string;
   glassStrong: string;
+  /** Dim layer behind sheets and pop-ups. */
+  scrim: string;
   glassBorder: string;
   shadow: string;
   danger: string;
@@ -34,6 +36,7 @@ export const lightColors: Palette = {
   onPrimary: '#FFFFFF',
   glass: 'rgba(255,255,255,0.72)',
   glassStrong: 'rgba(255,255,255,0.88)',
+  scrim: 'rgba(20, 14, 40, 0.42)',
   glassBorder: 'rgba(255,255,255,0.96)',
   shadow: '#8B7CFF',
   danger: '#E15B73',
@@ -60,6 +63,7 @@ export const darkColors: Palette = {
   onPrimary: '#1A1333',
   glass: 'rgba(34, 28, 68, 0.62)',
   glassStrong: 'rgba(46, 38, 86, 0.84)',
+  scrim: 'rgba(0, 0, 0, 0.58)',
   glassBorder: 'rgba(255,255,255,0.16)',
   shadow: '#000000',
   danger: '#FF8AA0',

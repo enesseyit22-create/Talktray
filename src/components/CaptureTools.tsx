@@ -1,8 +1,8 @@
 import { router } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { useCapture } from '@/capture/CaptureProvider';
+import { ERROR_VISIBLE_MS, useCapture } from '@/capture/CaptureProvider';
 import { useProcessingStage } from '@/capture/useProcessingStage';
 import { ProcessingCard } from '@/components/ProcessingCard';
 import { AppText, Field, PrimaryButton } from '@/components/ui/primitives';
@@ -22,6 +22,11 @@ export function CaptureTools() {
   const [showType, setShowType] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!error) return;
+    const timer = setTimeout(() => setError(null), ERROR_VISIBLE_MS);
+    return () => clearTimeout(timer);
+  }, [error]);
   const sortingVoice = capture.busy && !capture.isRecording;
   const stage = useProcessingStage(sortingVoice || busy, sortingVoice ? 'voice' : 'text');
   const seen = recordings.filter((recording) => recording.status !== 'failed').length;
