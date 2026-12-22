@@ -11,6 +11,13 @@ export async function rememberFirstOpen(now = Date.now()): Promise<void> {
   if (!existing) await AsyncStorage.setItem(FIRST, String(now));
 }
 
+/** When this phone first opened the app, or null when it is not known yet. */
+export async function readFirstOpen(): Promise<number | null> {
+  const raw = await AsyncStorage.getItem(FIRST).catch(() => null);
+  const at = raw ? Number(raw) : NaN;
+  return Number.isFinite(at) ? at : null;
+}
+
 /** True when this save should open the rating sheet. */
 export async function noteSavedRecording(now = Date.now()): Promise<boolean> {
   await rememberFirstOpen(now);

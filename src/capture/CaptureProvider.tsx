@@ -41,16 +41,12 @@ type CaptureValue = {
    * or started hands-free (a shortcut, a screen reader). A tap on the button then sends it.
    */
   locked: boolean;
-  /** True for a moment after a tap that was too short to start a take, to show "hold to record". */
-  holdHint: boolean;
   /** Starts a hands-free take that keeps going until stopAndSubmit. */
   start: () => Promise<void>;
   /** Starts a take that lasts while the button is held. */
   startHold: () => Promise<void>;
-  /** Turns a held take into a hands-free one (slide up to lock). */
+  /** Turns a held take into a hands-free one (a quick tap, or slide up to lock). */
   lock: () => void;
-  /** Throws a take away without sending it, after a tap too short to be a hold. */
-  cancelTap: () => Promise<void>;
   stopAndSubmit: () => Promise<void>;
   retryPending: () => Promise<void>;
   toggle: () => Promise<void>;
@@ -89,9 +85,6 @@ async function discardStaleTake(recorder: { getStatus: () => { canRecord: boolea
   if (stale) await recorder.stop().catch(() => undefined);
 }
 
-/** How long the "hold to record" hint stays up after a plain tap. */
-const HOLD_HINT_MS = 2500;
-
 /** Taps shorter than this are treated as accidental and never sent or counted. */
 const MIN_RECORDING_MS = 1000;
 
@@ -120,7 +113,19 @@ async function releaseMicrophone() {
   await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false }).catch(() => undefined);
 }
 
-export function CaptureProvider({ children }: { children: ReactNode }) {
+type TakeResult = Awaited<ReturnType<ReturnType<typeof useApp>['processThought']>>;
+
+export function CaptureProvider({
+  children,
+  onResult,
+  capSeconds = null,
+}: {
+  children: ReactNode;
+  /** Takes over what happens after a take. Without it the review sheet or the paywall opens. */
+  onResult?: (result: TakeResult) => void;
+  /** A fixed cap for this place, whatever the account allows. */
+  capSeconds?: number | null;
+}) {
   const { t } = useI18n();
   const { usage, recordings, processThought } = useApp();
   const recorder = useAudioRecorder(SPEECH_OPTIONS);
@@ -141,13 +146,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
   const [limits, setLimits] = useState<FreeLimits | null>(null);
   const session = useRef<'idle' | 'starting' | 'live' | 'stopping'>('idle');
   const stopAfterStart = useRef(false);
-  const discardAfterStart = useRef(false);
   const [locked, setLocked] = useState(false);
-  const [holdHint, setHoldHint] = useState(false);
-  const holdHintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (holdHintTimer.current) clearTimeout(holdHintTimer.current);
-  }, []);
   const capping = useRef(false);
   const peakDb = useRef<number | null>(null);
   const meterSamples = useRef(0);
@@ -164,14 +163,14 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
   }, [state.isRecording, state.metering]);
 
   const completedEver = recordings.filter((recording) => recording.status !== 'failed').length;
-  const maxSeconds = usage.isPro
+  const maxSeconds = capSeconds ?? (usage.isPro
     ? PRO_MAX_SECONDS_PER_RECORDING
     : completedEver < RECORDINGS_BEFORE_PAYWALL
       ? null
-      : limits?.free_max_seconds_per_recording ?? null;
+      : limits?.free_max_seconds_per_recording ?? null);
 
   useEffect(() => {
-    if (usage.isPro) return;
+    if (usage.isPro || capSeconds != null) return;
     let active = true;
     void loadFreeLimits().then((next) => {
       if (active) setLimits(next);
@@ -179,7 +178,25 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [usage.isPro]);
+  }, [capSeconds, usage.isPro]);
+
+  const showResult = useCallback(
+    (result: TakeResult) => {
+      if (onResult) {
+        onResult(result);
+        return;
+      }
+      if (result === 'commands') return;
+      if (result === 'quota') {
+        const seen = recordings.filter((recording) => recording.status !== 'failed').length;
+        if (shouldPresentPaywall(seen, usage.isPro)) router.push('/paywall');
+        else setError(t(usage.isPro ? 'errors.quotaPro' : 'errors.quota'));
+        return;
+      }
+      router.push('/review');
+    },
+    [onResult, recordings, t, usage.isPro],
+  );
 
   const finish = useCallback(
     async (durationMs: number, recordingId: string | null = null) => {
@@ -187,14 +204,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
       try {
         const result = await processThought({ audioUri: uri, durationMs, recordingId });
         setPending(null);
-        if (result === 'commands') return;
-        const seen = recordings.filter((recording) => recording.status !== 'failed').length;
-        if (result === 'quota') {
-          if (shouldPresentPaywall(seen, usage.isPro)) router.push('/paywall');
-          else setError(t(usage.isPro ? 'errors.quotaPro' : 'errors.quota'));
-          return;
-        }
-        router.push('/review');
+        showResult(result);
       } catch (caught) {
         if (caught instanceof SilentTakeError) {
           setPending(null);
@@ -206,7 +216,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
         setError(t('record.failedKept'));
       }
     },
-    [processThought, recorder, recordings, t, usage.isPro],
+    [processThought, recorder, showResult, t],
   );
 
   const stopAndSubmit = useCallback(async () => {
@@ -246,18 +256,23 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
   const begin = useCallback(async (hold: boolean) => {
     if (session.current !== 'idle' || busy) return;
     stopAfterStart.current = false;
-    discardAfterStart.current = false;
     session.current = 'starting';
     setLocked(!hold);
-    setHoldHint(false);
     setError(null);
     try {
-      const permission = await AudioModule.requestRecordingPermissionsAsync();
+      const before = await AudioModule.getRecordingPermissionsAsync();
+      const permission = before.granted ? before : await AudioModule.requestRecordingPermissionsAsync();
       if (!permission.granted) {
         session.current = 'idle';
         setLocked(false);
         setError(t('record.permission'));
         return;
+      }
+      if (!before.granted) {
+        // The system question pulled the finger off the button. That is not "stop": keep going
+        // hands-free, or the very first take would end before it began, with nothing on screen.
+        stopAfterStart.current = false;
+        setLocked(true);
       }
       await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
       // Make sure the session is on before preparing (another app or a call may have
@@ -283,7 +298,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
           await recorder.prepareToRecordAsync(RecordingPresets.HIGH_QUALITY);
         }
       }
-      if (discardAfterStart.current || stopAfterStart.current || session.current !== 'starting') {
+      if (stopAfterStart.current || session.current !== 'starting') {
         session.current = 'idle';
         setLocked(false);
         await recorder.stop().catch(() => undefined);
@@ -313,27 +328,6 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
     if (session.current === 'starting' || session.current === 'live') setLocked(true);
   }, []);
 
-  const cancelTap = useCallback(async () => {
-    setHoldHint(true);
-    if (holdHintTimer.current) clearTimeout(holdHintTimer.current);
-    holdHintTimer.current = setTimeout(() => setHoldHint(false), HOLD_HINT_MS);
-    if (session.current === 'starting') {
-      discardAfterStart.current = true;
-      return;
-    }
-    if (session.current !== 'live') return;
-    session.current = 'stopping';
-    setLocked(false);
-    setQuiet(false);
-    try {
-      await recorder.stop();
-    } catch {
-      // The take is thrown away either way.
-    }
-    await releaseMicrophone();
-    session.current = 'idle';
-  }, [recorder]);
-
   const retryPending = useCallback(async () => {
     if (!pending || busy) return;
     setBusy(true);
@@ -345,14 +339,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
         recordingId: pending.recordingId,
       });
       setPending(null);
-      if (result === 'commands') return;
-      const seen = recordings.filter((recording) => recording.status !== 'failed').length;
-      if (result === 'quota') {
-        if (shouldPresentPaywall(seen, usage.isPro)) router.push('/paywall');
-        else setError(t(usage.isPro ? 'errors.quotaPro' : 'errors.quota'));
-        return;
-      }
-      router.push('/review');
+      showResult(result);
     } catch (caught) {
       if (caught instanceof SilentTakeError) {
         setPending(null);
@@ -365,7 +352,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
     } finally {
       setBusy(false);
     }
-  }, [busy, pending, processThought, recordings, t, usage.isPro]);
+  }, [busy, pending, processThought, showResult, t]);
 
   const toggle = useCallback(async () => {
     if (session.current === 'live' || state.isRecording) await stopAndSubmit();
@@ -394,20 +381,16 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
       quiet,
       pending,
       locked,
-      holdHint,
       start,
       startHold,
       lock,
-      cancelTap,
       stopAndSubmit,
       retryPending,
       toggle,
     }),
     [
       busy,
-      cancelTap,
       error,
-      holdHint,
       lock,
       locked,
       maxSeconds,

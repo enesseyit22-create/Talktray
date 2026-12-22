@@ -8,3 +8,6 @@ verify_jwt = false
 
 [functions.purge-audio]
 verify_jwt = false
+
+[functions.try-recording]
+verify_jwt = false

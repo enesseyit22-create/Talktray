@@ -13,8 +13,9 @@ import { prepareMobileAds, type PreparedAds } from '@/ads/prepare-mobile-ads';
 import { AppText } from '@/components/ui/primitives';
 import { useApp } from '@/data/AppProvider';
 import { useI18n } from '@/i18n';
-import { shouldOfferRewardedRecording, shouldShowBanner } from '@/lib/ad-bonus';
+import { bannerGraceOver, shouldOfferRewardedRecording, shouldShowBanner } from '@/lib/ad-bonus';
 import { productionBannerUnitId, productionRewardedUnitId, selectAdUnit, type AdPlatform } from '@/lib/ad-units';
+import { readFirstOpen } from '@/services/rating-store';
 import { useTheme } from '@/theme/ThemeProvider';
 
 function adPlatform(): AdPlatform {
@@ -36,7 +37,9 @@ export function HomeBanner() {
   useEffect(() => {
     if (!show) return;
     let alive = true;
-    void prepareMobileAds().then((next) => {
+    void readFirstOpen().then(async (firstSeenAt) => {
+      if (!alive || !bannerGraceOver(firstSeenAt)) return;
+      const next = await prepareMobileAds();
       if (alive) setAds(next);
     });
     return () => {

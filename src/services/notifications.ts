@@ -71,6 +71,12 @@ export async function requestReminderPermission(): Promise<boolean> {
   return next.granted;
 }
 
+/** True when notifications are already on. Never shows the system question. */
+export async function hasReminderPermission(): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
+  return (await Notifications.getPermissionsAsync()).granted;
+}
+
 const EXACT_PROMPT = 'talktray.exactAlarmPrompted';
 
 function notificationsAllowed(status: Notifications.NotificationPermissionsStatus): boolean {

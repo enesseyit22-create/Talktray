@@ -10,12 +10,22 @@ import {
   limitWithAdBonus,
   parseAdBonusGrant,
   shouldOfferRewardedRecording,
+  bannerGraceOver,
   shouldShowBanner,
 } from './ad-bonus';
 import { PRODUCTION_ADMOB, admobAppIds, productionBannerUnitId, productionRewardedUnitId, selectAdUnit } from './ad-units';
 import { IOS_SPEECH_BIT_RATE, IOS_SPEECH_SAMPLE_RATE, SPEECH_BIT_RATE, SPEECH_SAMPLE_RATE, speechRecordingCore } from '@/capture/speech-recording';
 
 const free = { ready: true, mode: 'supabase' as const, plan: 'free' as const };
+
+describe('first-day banner', () => {
+  it('stays hidden for the first 24 hours and when the first open is unknown', () => {
+    const first = 1_000_000;
+    expect(bannerGraceOver(null)).toBe(false);
+    expect(bannerGraceOver(first, first + 23 * 3_600_000)).toBe(false);
+    expect(bannerGraceOver(first, first + 24 * 3_600_000)).toBe(true);
+  });
+});
 
 describe('ad bonus quota', () => {
   it('adds period credits to a finite free cap and leaves an open cap open', () => {

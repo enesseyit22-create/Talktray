@@ -99,10 +99,6 @@ export function GlassTabBar({ state, navigation }: TabBarProps) {
         <AppText size={12} weight="semibold" color={colors.tabActive} numberOfLines={1} style={styles.error}>
           {t(capture.locked ? 'record.tapToSend' : 'record.slideToLock')}
         </AppText>
-      ) : capture.holdHint && !onHome ? (
-        <AppText size={12} weight="semibold" color={colors.tabActive} numberOfLines={2} style={styles.error}>
-          {t('record.holdHint')}
-        </AppText>
       ) : capture.error && !onHome ? (
         <AppText
           size={12}
@@ -133,7 +129,7 @@ export function GlassTabBar({ state, navigation }: TabBarProps) {
           onHoldStart={() => void capture.startHold()}
           onHoldEnd={() => void capture.stopAndSubmit()}
           onLock={capture.lock}
-          onTap={() => void capture.cancelTap()}
+          onTap={capture.lock}
           onStop={() => void capture.stopAndSubmit()}
           onToggle={() => void capture.toggle()}
         />
@@ -145,7 +141,7 @@ export function GlassTabBar({ state, navigation }: TabBarProps) {
             color={capture.isRecording ? colors.tabActive : colors.tab}
             style={styles.label}
           >
-            {capture.isRecording ? formatDuration(capture.durationMillis) : stage ? t(`record.${stage}`) : t('record.holdLabel')}
+            {capture.isRecording ? formatDuration(capture.durationMillis) : stage ? t(`record.${stage}`) : t('record.tapLabel')}
           </AppText>
         </View>
       </View>

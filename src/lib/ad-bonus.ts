@@ -20,6 +20,14 @@ export function shouldShowBanner(input: { ready: boolean; mode: AppMode; plan: P
   return input.plan === 'free';
 }
 
+/** A new phone sees no banner on its first day, like the full-screen ads. */
+export const BANNER_GRACE_MS = 24 * 3_600_000;
+
+export function bannerGraceOver(firstSeenAt: number | null, now = Date.now()): boolean {
+  if (firstSeenAt == null || !Number.isFinite(firstSeenAt)) return false;
+  return now - firstSeenAt >= BANNER_GRACE_MS;
+}
+
 export function shouldOfferRewardedRecording(input: {
   ready: boolean;
   mode: AppMode;
