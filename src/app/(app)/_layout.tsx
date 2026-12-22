@@ -17,7 +17,7 @@ import { listenForNotificationTaps, openNotificationTarget, snoozeReminder, type
 import { isRecordLink } from '../../../shared/parse/links';
 
 export default function AppLayout() {
-  const { ready, user, banner, clearBanner, loadFailed, retryLoad, items, toggleComplete } = useApp();
+  const { ready, user, banner, clearBanner, loadFailed, retryLoad, items, toggleComplete, claimGuestDraft } = useApp();
   const insets = useSafeAreaInsets();
   const { t, locale } = useI18n();
   const localeRef = useRef(locale);
@@ -39,6 +39,16 @@ export default function AppLayout() {
     };
     flushDone.current();
   }, [items, ready, toggleComplete]);
+  // A take made on the welcome screen opens for review as soon as the account is ready.
+  const claimed = useRef(false);
+  const userId = user?.id;
+  useEffect(() => {
+    if (!ready || !userId || claimed.current) return;
+    claimed.current = true;
+    void claimGuestDraft().then((found) => {
+      if (found) router.push('/review');
+    });
+  }, [claimGuestDraft, ready, userId]);
   useQuickActionRouting((action) => {
     if (action.id === 'record') armAutoRecord();
   });

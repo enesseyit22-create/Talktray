@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Platform, Pressable, ScrollView, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Aurora } from '@/components/Aurora';
@@ -14,9 +14,11 @@ import { useTheme } from '@/theme/ThemeProvider';
 export function SignInScreen() {
   const { t } = useI18n();
   const { colors } = useTheme();
-  const { configured, signIn, signUp, signInApple, signInGoogle, enterDemo } = useApp();
+  const { configured, signIn, signUp, signInApple, signInGoogle, enterDemo, draft } = useApp();
   const insets = useSafeAreaInsets();
-  const [mode, setMode] = useState<'in' | 'up'>('in');
+  const params = useLocalSearchParams<{ mode?: string }>();
+  const waiting = Boolean(draft?.items.length);
+  const [mode, setMode] = useState<'in' | 'up'>(params.mode === 'up' ? 'up' : 'in');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -89,8 +91,12 @@ export function SignInScreen() {
           <AppText size={34} weight="extrabold">
             {mode === 'in' ? t('auth.welcome') : t('auth.create')}
           </AppText>
-          <AppText color={colors.muted}>{t('auth.subtitle')}</AppText>
+          <AppText color={colors.muted}>{waiting ? t('onboarding.waiting') : t('auth.subtitle')}</AppText>
         </View>
+        {Platform.OS === 'ios' ? (
+          <PrimaryButton label={t('auth.apple')} tone="glass" onPress={() => void oauth('apple')} />
+        ) : null}
+        <PrimaryButton label={t('auth.google')} tone="glass" onPress={() => void oauth('google')} />
         <GlassCard style={{ gap: 12 }}>
           {mode === 'up' ? (
             <Field label={t('name')} value={name} onChangeText={setName} placeholder={t('auth.namePlaceholder')} autoCapitalize="words" />
@@ -106,10 +112,17 @@ export function SignInScreen() {
             </AppText>
           </Pressable>
         </GlassCard>
-        {Platform.OS === 'ios' ? (
-          <PrimaryButton label={t('auth.apple')} tone="glass" onPress={() => void oauth('apple')} />
+        {configured && !waiting ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.replace('/onboarding')}
+            style={{ minHeight: 48, justifyContent: 'center' }}
+          >
+            <AppText weight="semibold" color={colors.primary} style={{ textAlign: 'center' }}>
+              {t('onboarding.tryFirst')}
+            </AppText>
+          </Pressable>
         ) : null}
-        <PrimaryButton label={t('auth.google')} tone="glass" onPress={() => void oauth('google')} />
         {!configured ? (
           <GlassCard style={{ gap: 10 }}>
             <AppText color={colors.muted}>{t('auth.demoHint')}</AppText>

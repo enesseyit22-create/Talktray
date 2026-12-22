@@ -33,6 +33,7 @@ import { cleanLongText } from '../../shared/parse/long-text';
 import { parseVoiceCommands, type VoiceAction } from '../../shared/parse/commands';
 import { inferCategory } from '../../shared/parse/category';
 import { grantAdBonusRecording, readAdBonusSnapshot } from '@/services/ad-bonus';
+import { keepGuestDraft, sendGuestTake, takeGuestDraft } from '@/services/guest-try';
 import { touchPresence } from '@/services/presence';
 import { cancelRemindersForItem, ensureReminderChannel, promptExactAlarmOnce, requestReminderPermission, syncItemNotifications, syncMorningDigest, syncWeeklyDigest } from '@/services/notifications';
 import { mergeReminderSources, type ReminderSource } from '@/services/reminder-schedule';
@@ -118,6 +119,8 @@ type AppValue = {
   askRating: boolean;
   dismissRating: () => void;
   discardDraft: () => void;
+  /** Brings back a take made before signing in. True when there was one to review. */
+  claimGuestDraft: () => Promise<boolean>;
   toggleComplete: (id: string) => Promise<void>;
   updateItem: (id: string, patch: Partial<InboxItem>, options?: { immediate?: boolean }) => Promise<boolean>;
   deleteItem: (id: string) => Promise<boolean>;
@@ -307,8 +310,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
         premiumStartedAt: typeof profileRow?.premium_started_at === 'string' ? profileRow.premium_started_at : null,
       };
       const deviceZone = phoneTimeZone();
+      const profileFix: { timezone?: string; locale?: string } = {};
       if (profileRow?.timezone === 'UTC' && deviceZone !== 'UTC' && nextProfile.timezone === deviceZone) {
-        await supabase.from('profiles').update({ timezone: deviceZone }).eq('id', userId);
+        profileFix.timezone = deviceZone;
+      }
+      // Apple and Google accounts start as "en" on the server. Broadcasts are sent in this
+      // language, so it has to follow the app before the push token is saved.
+      if (profileRow && profileRow.locale !== nextProfile.locale) profileFix.locale = nextProfile.locale;
+      if (Object.keys(profileFix).length) {
+        await supabase.from('profiles').update(profileFix).eq('id', userId);
       }
       applyProfile(nextProfile);
       const previousGift = giftUserRef.current === userId ? giftUntilRef.current : null;
@@ -1105,6 +1115,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await purgeFromDevice(items.filter((item) => idSet.has(item.id)));
       },
       processThought: async (input) => {
+        if (isSupabaseConfigured && !user) {
+          // The welcome screen: one short take without an account.
+          if (!input.audioUri) throw new Error(translate(profile.locale, 'errors.process'));
+          const take = await sendGuestTake(input.audioUri, profile.locale, phoneTimeZone());
+          if (take.code !== null) {
+            if (take.code === 'TRY_LIMIT') return 'quota';
+            if (take.code === 'STT_SILENT' || take.code === 'STT_EMPTY') {
+              throw new SilentTakeError(translate(profile.locale, 'record.silent'));
+            }
+            throw new RecordingKeptError(translate(profile.locale, processErrorKey(take.code)), null);
+          }
+          const guestDraft: Draft = {
+            recordingId: null,
+            transcript: take.transcript,
+            language: profile.locale,
+            durationMs: input.durationMs,
+            items: take.items.map((item) => ({ ...item, category: item.category ?? inferCategory(item), localId: createId() })),
+            mocked: false,
+            audioUri: null,
+          };
+          setDraft(guestDraft);
+          await keepGuestDraft(guestDraft).catch(() => undefined);
+          return 'review';
+        }
         if (mode !== 'supabase' || !user) {
           const gate = evaluateQuota(usage.count, usage.isPro);
           if (!gate.allowed) return 'quota';
@@ -1411,7 +1445,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
         const nextItems = [...saved, ...items];
         if (profile.notificationsEnabled && saved.some((item) => item.dueAt)) {
-          await requestReminderPermission();
+          const allowed = await requestReminderPermission();
+          if (allowed && mode === 'supabase') void registerUserPushToken(profile.locale);
         }
         if (mode === 'supabase') {
           if (saved.length) {
@@ -1623,7 +1658,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
         });
         return 'saved';
       },
-      discardDraft: () => setDraft(null),
+      discardDraft: () => {
+        setDraft(null);
+        if (mode === 'signedOut') void keepGuestDraft(null).catch(() => undefined);
+      },
+      claimGuestDraft: async () => {
+        const kept = await takeGuestDraft().catch(() => null);
+        if (!kept) return false;
+        setDraft(kept);
+        return kept.items.length > 0;
+      },
       toggleComplete: async (id) => {
         const current = items.find((item) => item.id === id);
         if (!current) return;

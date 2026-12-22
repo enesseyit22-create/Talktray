@@ -16,7 +16,7 @@ import mark from '../../assets/brand/logo-1024.png';
 
 /** How far up (pt) the finger has to slide while holding to lock the take. */
 export const LOCK_DISTANCE = 72;
-/** A press released sooner than this is a tap, not a hold: nothing is sent. */
+/** A press released sooner than this is a tap, not a hold: the take goes on hands-free. */
 const TAP_MS = 300;
 
 type Press = 'none' | 'hold' | 'stop';
@@ -60,7 +60,7 @@ export function RecordOrb({
   onHoldEnd?: () => void;
   /** Finger slid up far enough while holding: keep recording after it lifts. */
   onLock?: () => void;
-  /** Finger lifted too soon to count as a hold: throw the take away and show the hint. */
+  /** Finger lifted too soon to count as a hold: keep recording until the next tap. */
   onTap?: () => void;
   /** Tap while a take runs on its own (locked or started hands-free): send it. */
   onStop?: () => void;

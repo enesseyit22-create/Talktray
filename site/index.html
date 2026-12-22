@@ -10,6 +10,10 @@
   <body>
     <main>
       <p class="mark">Talktray</p>
+      <section id="email-status" hidden>
+        <h1 id="email-title"></h1>
+        <p class="lead" id="email-body"></p>
+      </section>
       <h1>Support</h1>
       <p>App Store and Google Play use this address as the Talktray support URL.</p>
       <p class="lead">
@@ -29,5 +33,49 @@
         <a href="./delete-account.html">Delete account</a>
       </nav>
     </main>
+    <script>
+      // The link in the sign-up email lands here. Say what happened in the reader's language,
+      // and take the sign-in token out of the address bar.
+      (function () {
+        var params = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
+        var failed = params.has('error') || params.has('error_code');
+        var confirmed = params.has('access_token') || params.has('code');
+        if (!failed && !confirmed) return;
+        history.replaceState(null, '', location.pathname);
+        var ok = {
+          en: ['Your email is confirmed', 'Go back to the TalkTray app and sign in with your email and password.'],
+          tr: ['E-postan onaylandı', 'TalkTray uygulamasına dön, e-postan ve şifrenle giriş yap.'],
+          es: ['Tu correo está confirmado', 'Vuelve a la app TalkTray e inicia sesión con tu correo y contraseña.'],
+          pt: ['Seu e-mail foi confirmado', 'Volte ao app TalkTray e entre com seu e-mail e senha.'],
+          de: ['Deine E-Mail ist bestätigt', 'Geh zurück zur TalkTray-App und melde dich mit E-Mail und Passwort an.'],
+          fr: ['Ton e-mail est confirmé', 'Retourne dans l’app TalkTray et connecte-toi avec ton e-mail et ton mot de passe.'],
+          it: ['La tua email è confermata', 'Torna all’app TalkTray e accedi con email e password.'],
+          ja: ['メールアドレスを確認しました', 'TalkTrayアプリに戻り、メールアドレスとパスワードでサインインしてください。'],
+          ko: ['이메일이 확인됐어요', 'TalkTray 앱으로 돌아가 이메일과 비밀번호로 로그인하세요.'],
+          id: ['Emailmu sudah dikonfirmasi', 'Kembali ke aplikasi TalkTray dan masuk dengan email dan kata sandimu.']
+        };
+        var bad = {
+          en: ['This link has expired', 'If you already opened it once, your email may be confirmed. Try signing in to the TalkTray app.'],
+          tr: ['Bu linkin süresi dolmuş', 'Linki daha önce açtıysan e-postan onaylanmış olabilir. TalkTray uygulamasında giriş yapmayı dene.'],
+          es: ['Este enlace ha caducado', 'Si ya lo abriste antes, tu correo puede estar confirmado. Prueba a iniciar sesión en la app TalkTray.'],
+          pt: ['Este link expirou', 'Se você já o abriu antes, seu e-mail pode estar confirmado. Tente entrar no app TalkTray.'],
+          de: ['Dieser Link ist abgelaufen', 'Wenn du ihn schon einmal geöffnet hast, ist deine E-Mail vielleicht bestätigt. Versuch, dich in der TalkTray-App anzumelden.'],
+          fr: ['Ce lien a expiré', 'Si tu l’as déjà ouvert, ton e-mail est peut-être confirmé. Essaie de te connecter dans l’app TalkTray.'],
+          it: ['Questo link è scaduto', 'Se l’hai già aperto, la tua email potrebbe essere confermata. Prova ad accedere all’app TalkTray.'],
+          ja: ['このリンクは期限切れです', '以前に開いたことがある場合は、確認が済んでいるかもしれません。TalkTrayアプリでサインインしてみてください。'],
+          ko: ['만료된 링크예요', '전에 열어 본 적이 있다면 이미 확인됐을 수 있어요. TalkTray 앱에서 로그인해 보세요.'],
+          id: ['Tautan ini sudah kedaluwarsa', 'Jika pernah membukanya, emailmu mungkin sudah dikonfirmasi. Coba masuk di aplikasi TalkTray.']
+        };
+        var set = failed ? bad : ok;
+        var lang = (navigator.language || 'en').slice(0, 2).toLowerCase();
+        if (lang === 'in') lang = 'id';
+        var copy = set[lang] || set.en;
+        document.getElementById('email-title').textContent = copy[0];
+        document.getElementById('email-body').textContent = copy[1];
+        var box = document.getElementById('email-status');
+        box.lang = set[lang] ? lang : 'en';
+        box.hidden = false;
+      })();
+    </script>
   </body>
 </html>

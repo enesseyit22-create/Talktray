@@ -73,10 +73,6 @@ export function CaptureTools() {
         >
           {capture.quiet ? t('record.quiet') : t(capture.locked ? 'record.tapToSend' : 'record.slideToLock')}
         </AppText>
-      ) : capture.holdHint ? (
-        <AppText weight="semibold" style={{ textAlign: 'center' }}>
-          {t('record.holdHint')}
-        </AppText>
       ) : null}
       {error || capture.error ? <AppText color={colors.danger}>{error || capture.error}</AppText> : null}
       {capture.pending ? (
