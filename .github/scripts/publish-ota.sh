@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
+# usage: publish-ota.sh ios|android [target name in .github/ota-targets, default: the platform]
 # Publish one platform's production OTA only when this tree, with expo.version set to the
 # live store build, fingerprints to that build's runtime. app.json is restored on exit.
 # The version edit stays in the CI workspace and must never be committed.
 set -euo pipefail
 
-PLATFORM="${1:?usage: publish-ota.sh ios|android}"
+PLATFORM="${1:?usage: publish-ota.sh ios|android [target]}"
+TARGET_NAME="${2:-$PLATFORM}"
 case "$PLATFORM" in
   ios) PLATFORM_LABEL="iOS" ;;
   android) PLATFORM_LABEL="Android" ;;
@@ -17,7 +19,7 @@ esac
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$REPO_ROOT"
 
-TARGET_FILE=".github/ota-targets/${PLATFORM}.json"
+TARGET_FILE=".github/ota-targets/${TARGET_NAME}.json"
 if [ ! -f "$TARGET_FILE" ]; then
   echo "::error::Missing ${TARGET_FILE}. Record the live store appVersion and runtimeVersion before publishing."
   exit 1

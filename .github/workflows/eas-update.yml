@@ -82,7 +82,11 @@ jobs:
           EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY: ${{ secrets.EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY }}
           EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '1087499668302-fuugbicnas8thgu6bac352jko29056km.apps.googleusercontent.com' }}
           EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || '1087499668302-009joibupvdmdj79i5poeel2qo0dk6qo.apps.googleusercontent.com' }}
-        run: bash .github/scripts/publish-ota.sh ios
+        run: |
+          # The live store build first, then every other build with the same native code.
+          for file in .github/ota-targets/ios.json .github/ota-targets/ios-*.json; do
+            bash .github/scripts/publish-ota.sh ios "$(basename "$file" .json)"
+          done
 
       - name: Publish update (Android)
         if: github.event_name != 'workflow_dispatch' || inputs.platform != 'ios'
@@ -96,4 +100,8 @@ jobs:
           EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY: ${{ secrets.EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY }}
           EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '1087499668302-fuugbicnas8thgu6bac352jko29056km.apps.googleusercontent.com' }}
           EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || '1087499668302-009joibupvdmdj79i5poeel2qo0dk6qo.apps.googleusercontent.com' }}
-        run: bash .github/scripts/publish-ota.sh android
+        run: |
+          # The live store build first, then every other build with the same native code.
+          for file in .github/ota-targets/android.json .github/ota-targets/android-*.json; do
+            bash .github/scripts/publish-ota.sh android "$(basename "$file" .json)"
+          done
