@@ -11,7 +11,7 @@ create index if not exists guest_tries_created_idx on public.guest_tries (create
 alter table public.guest_tries enable row level security;
 revoke all on public.guest_tries from public, anon, authenticated;
 
--- True when this try is allowed (and counted). Limits per rolling 24 hours: 5 a phone, 15 a network, 400 in all.
+-- True when this try is allowed (and counted). Limits per rolling 24 hours: 3 a phone, 15 a network, 400 in all.
 create or replace function public.take_guest_try(p_ip_hash text, p_device_hash text)
 returns boolean
 language plpgsql
@@ -28,7 +28,7 @@ begin
   delete from public.guest_tries where created_at < now() - interval '2 days';
   if (select count(*) from public.guest_tries where created_at > since) >= 400
     or (select count(*) from public.guest_tries where created_at > since and ip_hash = p_ip_hash) >= 15
-    or (select count(*) from public.guest_tries where created_at > since and device_hash = p_device_hash) >= 5
+    or (select count(*) from public.guest_tries where created_at > since and device_hash = p_device_hash) >= 3
   then
     return false;
   end if;
