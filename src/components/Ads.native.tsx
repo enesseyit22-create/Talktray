@@ -64,7 +64,7 @@ export function HomeBanner() {
           unitId={selectAdUnit(__DEV__, TestIds.ADAPTIVE_BANNER, productionBannerUnitId(adPlatform()))}
           size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER}
           width={bannerWidth}
-          requestOptions={{ requestNonPersonalizedAdsOnly: ads.nonPersonalized }}
+          requestOptions={{ requestNonPersonalizedAdsOnly: true }}
           onAdLoaded={(dimensions) => setHeight(dimensions.height)}
           onAdFailedToLoad={() => {
             setFailed(true);
@@ -110,7 +110,7 @@ export function RewardedRecordingOffer() {
       }
       const rewarded = RewardedAd.createForAdRequest(
         selectAdUnit(__DEV__, TestIds.REWARDED, productionRewardedUnitId(adPlatform())),
-        { requestNonPersonalizedAdsOnly: ads.nonPersonalized },
+        { requestNonPersonalizedAdsOnly: true },
       );
       let earned = false;
       let settled = false;

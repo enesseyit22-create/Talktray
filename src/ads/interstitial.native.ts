@@ -48,7 +48,7 @@ async function preload(unitId: string) {
   if (ad || Platform.OS === 'web') return;
   const prepared = await prepareMobileAds();
   if (!prepared) return;
-  const next = InterstitialAd.createForAdRequest(unitId, { requestNonPersonalizedAdsOnly: prepared.nonPersonalized });
+  const next = InterstitialAd.createForAdRequest(unitId, { requestNonPersonalizedAdsOnly: true });
   ad = next;
   loaded = false;
   next.addAdEventListener(AdEventType.LOADED, () => {
