@@ -3,8 +3,7 @@
     "CFBundleDisplayName": "Talktray",
     "NSMicrophoneUsageDescription": "Talktray, bir düşünceyi görev, hatırlatma ve nota çevirmek için sesini kaydeder.",
     "NSCalendarsUsageDescription": "Talktray, onayladığın etkinlikleri takvimine ekleyebilir.",
-    "NSRemindersUsageDescription": "Talktray, onayladığın hatırlatmaları Anımsatıcılar uygulamasına kaydedebilir.",
-    "NSUserTrackingUsageDescription": "Bu tanımlayıcı, sana daha uygun reklamlar göstermek için kullanılır. Reddedebilirsin; uygulama çalışmaya devam eder."
+    "NSRemindersUsageDescription": "Talktray, onayladığın hatırlatmaları Anımsatıcılar uygulamasına kaydedebilir."
   },
   "android": {
     "app_name": "Talktray"

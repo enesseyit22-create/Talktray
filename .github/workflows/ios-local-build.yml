@@ -1,0 +1,95 @@
+name: iOS Local Build & Submit
+
+on:
+  workflow_dispatch:
+    inputs:
+      submit:
+        description: Submit IPA to App Store Connect after build
+        required: true
+        type: boolean
+        default: true
+  push:
+    tags:
+      - 'ios-build-*'
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios:
+    name: Build iOS (macOS runner)
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Set up EAS
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          packager: npm
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Build iOS IPA locally via EAS
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+          EXPO_PUBLIC_REVENUECAT_IOS_API_KEY: ${{ secrets.EXPO_PUBLIC_REVENUECAT_IOS_API_KEY }}
+          EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY: ${{ secrets.EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY }}
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '1087499668302-fuugbicnas8thgu6bac352jko29056km.apps.googleusercontent.com' }}
+          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || '1087499668302-009joibupvdmdj79i5poeel2qo0dk6qo.apps.googleusercontent.com' }}
+        run: |
+          eas build --platform ios --profile production --local --non-interactive --output talktray.ipa
+
+      - name: Verify IPA has no ATT keys or framework
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/ipa-verify
+          unzip -q talktray.ipa -d /tmp/ipa-verify
+          APP_DIR="$(find /tmp/ipa-verify/Payload -maxdepth 1 -name '*.app' | head -n 1)"
+          echo "App bundle: $APP_DIR"
+          PLIST="$APP_DIR/Info.plist"
+          VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")"
+          BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")"
+          echo "CFBundleShortVersionString=$VERSION CFBundleVersion=$BUILD"
+          if /usr/libexec/PlistBuddy -c 'Print :NSUserTrackingUsageDescription' "$PLIST" 2>/dev/null; then
+            echo "::error::NSUserTrackingUsageDescription is still present in Info.plist!"
+            exit 1
+          fi
+          for s in "$APP_DIR"/*.lproj/InfoPlist.strings; do
+            [ -f "$s" ] || continue
+            if plutil -convert xml1 -o - "$s" | grep -q "NSUserTrackingUsageDescription"; then
+              echo "::error::NSUserTrackingUsageDescription found in $s!"
+              exit 1
+            fi
+          done
+          EXEC_NAME="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")"
+          BIN="$APP_DIR/$EXEC_NAME"
+          otool -L "$BIN"
+          if otool -L "$BIN" | grep -qi "AppTrackingTransparency"; then
+            echo "::error::Binary still links AppTrackingTransparency!"
+            exit 1
+          fi
+          echo "OK: no ATT"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: talktray-ios-ipa
+          path: talktray.ipa
+          retention-days: 7
+
+      - name: Submit IPA to App Store Connect
+        if: github.event_name == 'push' || inputs.submit == true
+        run: |
+          eas submit --platform ios --profile production --path talktray.ipa --non-interactive
