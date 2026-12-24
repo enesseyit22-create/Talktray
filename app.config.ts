@@ -17,6 +17,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       skAdNetworkItems: [...GOOGLE_SK_AD_NETWORK_IDS],
     },
   ]);
+  plugins.push('./plugins/without-app-tracking-transparency.js');
   return {
     ...config,
     name: config.name ?? 'Talktray',
