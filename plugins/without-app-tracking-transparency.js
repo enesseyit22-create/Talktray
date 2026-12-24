@@ -1,31 +1,6 @@
-const { withDangerousMod, withPodfile } = require('expo/config-plugins');
-const fs = require('fs');
-const path = require('path');
+const { withPodfile } = require('expo/config-plugins');
 
-const PODSPEC_ATT_LINE = /^\s*s\.weak_frameworks\s*=\s*["']AppTrackingTransparency["']\s*$/m;
 const PODFILE_MARKER = 'Talktray: drop AppTrackingTransparency';
-
-function stripAttFromGoogleMobileAdsPodspec(projectRoot) {
-  const podspecPath = path.join(
-    projectRoot,
-    'node_modules/react-native-google-mobile-ads/RNGoogleMobileAds.podspec',
-  );
-  if (!fs.existsSync(podspecPath)) {
-    throw new Error(`Missing ${podspecPath}; cannot strip AppTrackingTransparency`);
-  }
-  const original = fs.readFileSync(podspecPath, 'utf8');
-  if (!original.includes('AppTrackingTransparency')) {
-    return;
-  }
-  const next = original.replace(
-    PODSPEC_ATT_LINE,
-    '  # AppTrackingTransparency omitted: Talktray does not track.',
-  );
-  if (next === original) {
-    throw new Error('Could not remove AppTrackingTransparency from RNGoogleMobileAds.podspec');
-  }
-  fs.writeFileSync(podspecPath, next);
-}
 
 const POST_INSTALL_SNIPPET = `
     # ${PODFILE_MARKER} so the store binary does not reference ATT.
@@ -55,7 +30,7 @@ const POST_INSTALL_SNIPPET = `
     end
 `;
 
-function withStripAttPodfile(config) {
+function withWithoutAppTrackingTransparency(config) {
   return withPodfile(config, (mod) => {
     const contents = mod.modResults.contents;
     if (contents.includes(PODFILE_MARKER)) {
@@ -70,17 +45,6 @@ function withStripAttPodfile(config) {
     );
     return mod;
   });
-}
-
-function withWithoutAppTrackingTransparency(config) {
-  config = withDangerousMod(config, [
-    'ios',
-    async (mod) => {
-      stripAttFromGoogleMobileAdsPodspec(mod.modRequest.projectRoot);
-      return mod;
-    },
-  ]);
-  return withStripAttPodfile(config);
 }
 
 module.exports = withWithoutAppTrackingTransparency;

@@ -1,0 +1,13 @@
+diff --git a/node_modules/react-native-google-mobile-ads/RNGoogleMobileAds.podspec b/node_modules/react-native-google-mobile-ads/RNGoogleMobileAds.podspec
+index 78ba140..21851e4 100644
+--- a/node_modules/react-native-google-mobile-ads/RNGoogleMobileAds.podspec
++++ b/node_modules/react-native-google-mobile-ads/RNGoogleMobileAds.podspec
+@@ -37,7 +37,7 @@ Pod::Spec.new do |s|
+   # A named bundle keeps this manifest from colliding with the app's own
+   # PrivacyInfo.xcprivacy when pods are built as static libraries.
+   s.resource_bundles    = { "RNGoogleMobileAdsPrivacyInfo" => ["ios/PrivacyInfo.xcprivacy"] }
+-  s.weak_frameworks     = "AppTrackingTransparency"
++  # AppTrackingTransparency omitted: Talktray does not track.
+ 
+   s.test_spec 'UnitTests' do |test_spec|
+     test_spec.source_files = 'ios/Tests/**/*.{h,m,mm,swift}'
